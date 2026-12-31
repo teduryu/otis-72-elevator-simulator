@@ -110,6 +110,7 @@ export class VerticalSliceScene {
       this.camera.position.set(-0.35, mrY + 1.55, 0.95);
       this.controls.target.set(1.55, mrY + 1.18, -0.12);
     } else if (mode === 'cartop') {
+      this._lastFollowCarY = carY;
       this.camera.position.set(1.75, carY + 3.25, 2.35);
       this.controls.target.set(0, carY + 2.55, 0.45);
     } else if (mode === 'pit') {
@@ -132,7 +133,7 @@ export class VerticalSliceScene {
     this.hoistway.update(snap);
     this.carLanding.update(snap);
 
-    if (this.cameraMode === 'follow') {
+    if (this.cameraMode === 'follow' || this.cameraMode === 'cartop') {
       const deltaY = m.carY - this._lastFollowCarY;
       this.camera.position.y += deltaY;
       this.controls.target.y += deltaY;

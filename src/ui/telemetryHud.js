@@ -61,6 +61,16 @@ export class TelemetryHud {
     this.sceneView.setCameraPreset(camKey, this.sim.getSnapshot().mechanics.carY);
   }
 
+  _syncLoadUi(kg) {
+    const slider = document.getElementById('load-slider');
+    const label = document.getElementById('load-label');
+    if (slider) slider.value = String(kg);
+    if (label) {
+      const lb = Math.round(kg / LB_TO_KG);
+      label.textContent = `${kg} kg (${lb.toLocaleString()} lb)`;
+    }
+  }
+
   _bindControls() {
     document.getElementById('btn-door-open').addEventListener('click', () => this.sim.requestDoorOpen());
     document.getElementById('btn-door-close').addEventListener('click', () => this.sim.requestDoorClose());
@@ -91,6 +101,7 @@ export class TelemetryHud {
     if (overspeedBtn) {
       overspeedBtn.addEventListener('click', () => {
         this.sim.startOverspeedTest();
+        this._syncLoadUi(1588);
         this._selectCamera('follow');
       });
     }
@@ -99,6 +110,7 @@ export class TelemetryHud {
     if (bufferBtn) {
       bufferBtn.addEventListener('click', () => {
         this.sim.startBufferTest();
+        this._syncLoadUi(1588);
         this._selectCamera('pit');
       });
     }
@@ -158,12 +170,10 @@ export class TelemetryHud {
     }
 
     const slider = document.getElementById('load-slider');
-    const label = document.getElementById('load-label');
     const updateLoad = () => {
       const kg = Number(slider.value);
-      const lb = Math.round(kg / LB_TO_KG);
       this.sim.setPassengerLoad(kg);
-      label.textContent = `${kg} kg (${lb.toLocaleString()} lb)`;
+      this._syncLoadUi(kg);
     };
     slider.addEventListener('input', updateLoad);
     updateLoad();

@@ -6,7 +6,7 @@ import { G_STD, MPS_TO_FPM, IN_TO_M } from '../specs/units.js';
  * - Otis Type F Overspeed Governor (563 fpm electrical trip, 600 fpm mechanical jaw trip)
  * - Otis Type B Flexible Guide Clamp (30 Simplex FGC) — stops within ASME A17.1 20–68 in
  * - Otis 2220 Spring-Return Oil Buffer — 17 in stroke, <= 1.0 g avg retardation, 3 in switch
- * - Top-of-Car Inspection Mode (INS) at ~75 fpm (0.38 m/s)
+ * - Top-of-Car Inspection Mode (INS) at ~75–100 fpm (< 150 fpm statutory limit)
  *
  * Strictly Three.js-independent.
  */
@@ -21,8 +21,10 @@ export class SafetySystem {
     this.bufferStrokeM = buf.minStroke500fpm.value; // 17 in (0.4318 m)
     this.bufferSwitchThresholdM = buf.bufferSwitchTriggerCompression.value; // 3 in (0.0762 m)
 
-    // Elevation where car striker plate contacts the 17 in Otis 2220 oil buffer plunger head
-    this.bufferContactY = elev.pitFloorY + 1.36;
+    // Exact geometric contact Y:
+    // Otis 2220 plunger head top (0.34 pier + 0.03 base + 0.56 cyl + 0.4318 stroke + 0.045 head = 1.4068 m)
+    // + Car striker plate bottom offset (0.3725 m below carY) = 1.7793 m -> 1.78 m
+    this.bufferContactY = elev.pitFloorY + 1.78;
     this.bottomFloorY = elev.bottomFloorY;
 
     this.reset();
@@ -71,8 +73,6 @@ export class SafetySystem {
     }
 
     // 2. Type B Flexible Guide Clamp (30 Simplex FGC) retarding force on T140-1/B rails
-    // Calibrated with CWT balance so stopping distance from 600 fpm (3.048 m/s) is ~36–44 in
-    // (squarely inside ASME A17.1 statutory 20–68 in window, avg deceleration ~0.48 g).
     let fgcForceUpN = 0;
     if (this.fgcEngaged) {
       if (this.fgcTripY !== null) {
@@ -94,7 +94,7 @@ export class SafetySystem {
       if (this.bufferCompressionM >= this.bufferSwitchThresholdM) {
         this.bufferSwitchTripped = true;
       }
-      // Orifice hydraulic damping (~0.85 g deceleration at 500–575 fpm) + internal return spring
+      // Orifice hydraulic damping + internal return spring
       const springForce = totalCarMass * G_STD * (0.35 + 0.65 * (this.bufferCompressionM / this.bufferStrokeM));
       const orificeForce = downSpeed > 0 ? totalCarMass * 3.1 * downSpeed * downSpeed : 0;
       bufferForceUpN = springForce + orificeForce;

@@ -110,9 +110,13 @@ export class TractionMechanics {
       this.carA = 0;
     }
 
-    // Bottom limit: allow full 17 in Otis 2220 oil buffer stroke compression down to pit floor clearance
-    const minY = allowBufferTravel ? this.elevations.pitFloorY + 0.92 : this.elevations.pitFloorY + 0.92;
-    const maxY = this.elevations.topFloorY + 0.6;
+    // Bottom limit:
+    // - BUFFER_TEST allows full 17 in Otis 2220 compression down to solid stop (1.78 - 0.4318 = 1.348 m)
+    // - NORMAL / INSPECTION enforces bottom normal terminal limit (L7S) 0.15 m below 1F sill
+    const minY = allowBufferTravel
+      ? this.elevations.pitFloorY + 1.348
+      : this.elevations.bottomFloorY - 0.15;
+    const maxY = this.elevations.topFloorY + 0.15;
     this.carY += this.carV * dt;
     if (this.carY < minY) {
       this.carY = minY;

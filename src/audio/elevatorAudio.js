@@ -26,8 +26,8 @@ export class ElevatorAudioEngine {
     this.doorGain = null;
 
     // Edge-detection memory for transient mechanical clacks
+    this._syncSeeded = false;
     this.prevRelays = {};
-    this.prevBrake = false;
     this.prevInterlock = true;
     this.prevFgc = false;
     this.prevBufferHit = false;
@@ -40,7 +40,8 @@ export class ElevatorAudioEngine {
         this.ctx.resume();
       }
       this.enabled = true;
-      if (this.masterGain) {
+      this._syncSeeded = false;
+      if (this.masterGain && this.ctx) {
         this.masterGain.gain.setTargetAtTime(0.32, this.ctx.currentTime, 0.05);
       }
     } else {
@@ -146,6 +147,19 @@ export class ElevatorAudioEngine {
     // 3. 6970A Door Operator motor hum during OPENING / CLOSING
     const doorMoving = d.state === 'OPENING' || d.state === 'CLOSING';
     this.doorGain.gain.setTargetAtTime(doorMoving ? 0.055 : 0, now, 0.05);
+
+    // Seed edge-detection state on first frame after enabling audio (no stale clack burst)
+    if (!this._syncSeeded) {
+      this.prevRelays = {};
+      for (const [key, val] of Object.entries(ctrl.relays)) {
+        this.prevRelays[key] = Boolean(val);
+      }
+      this.prevInterlock = d.interlockClosed;
+      this.prevFgc = Boolean(saf && saf.fgcEngaged);
+      this.prevBufferHit = Boolean(saf && saf.bufferSwitchTripped);
+      this._syncSeeded = true;
+      return;
+    }
 
     // 4. 69UA Contactor Clacks on relay edges
     for (const [key, val] of Object.entries(ctrl.relays)) {

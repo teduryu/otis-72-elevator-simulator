@@ -142,6 +142,7 @@ test('Phase 5 Safety Sandbox: Otis 2220 Oil Buffer absorbs strike within 17 in s
   assert.equal(hitSwitch, true, 'Otis 2220 buffer switch must trip at >= 3 in compression');
   assert.ok(maxCompIn >= 3.0 && maxCompIn <= 17.05, `Otis 2220 compression must stay within 17 in stroke, got ${maxCompIn.toFixed(2)} in`);
   assert.ok(Math.abs(finalSnap.mechanics.carV) < 0.05, 'Car must come to rest on Otis 2220 buffer');
+  assert.ok(finalSnap.mechanics.carY >= 1.345 && finalSnap.mechanics.carY < 1.78, `Car striker must sit physically on Otis 2220 plunger (1.345..1.78 m), got ${finalSnap.mechanics.carY.toFixed(3)} m`);
 
   sim.resetSafety();
   const resetSnap = sim.getSnapshot();
@@ -171,6 +172,11 @@ test('Phase 5 Safety Sandbox: Top-of-Car Inspection Mode (INS) moves at low spee
   sim.setInspectionCommand(0);
   for (let i = 0; i < 2 * 120; i += 1) sim.stepFixed();
   assert.ok(Math.abs(sim.getSnapshot().mechanics.carV) < 0.02, 'Car must stop when INS button is released');
+
+  // INS DOWN must respect bottom normal terminal limit (L7S) and never enter pit buffer
+  sim.setInspectionCommand(-1);
+  for (let i = 0; i < 8 * 120; i += 1) sim.stepFixed();
+  assert.ok(sim.getSnapshot().mechanics.carY >= 2.24, `INS DOWN must stop at L7S terminal limit, got ${sim.getSnapshot().mechanics.carY.toFixed(3)} m`);
 });
 
 test('Architecture Guardrail: src/sim/ has zero imports of three.js', () => {
