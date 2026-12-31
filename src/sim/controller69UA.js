@@ -78,6 +78,14 @@ export class Controller69UA {
     this.arrivalLanternFloor = null;
     this.arrivalLanternDir = 0; // +1 UP (1-gong), -1 DOWN (2-gong)
     this.arrivalChimeSeq = 0;
+
+    // F-26: Service Modes (NORMAL | FIRE_PHASE_1 | FIRE_PHASE_2 | INDEPENDENT) & MG Auto-Shutdown
+    this.serviceMode = 'NORMAL';
+    this.fireRecallFloor = POWER_CONTROL_SPEC.controller.fireRecallFloor.value; // 1F
+    this.fireRecallComplete = false;
+    this.mgIdleShutdownSec = POWER_CONTROL_SPEC.mgSet.mgIdleShutdownSec.value; // 45 s
+    this.mgIdleTimer = 0;
+    this.mgAutoShutdownActive = false;
   }
 
   resetFaults() {
@@ -86,13 +94,37 @@ export class Controller69UA {
     this.overloadTripped = false;
   }
 
+  setServiceMode(mode) {
+    const valid = ['NORMAL', 'FIRE_PHASE_1', 'FIRE_PHASE_2', 'INDEPENDENT'];
+    if (!valid.includes(mode)) return;
+    this.serviceMode = mode;
+    this.fireRecallComplete = false;
+    if (mode === 'FIRE_PHASE_1') {
+      this.carCalls.clear();
+      this.hallUpCalls.clear();
+      this.hallDownCalls.clear();
+      this.carCalls.add(this.fireRecallFloor);
+    } else if (mode === 'FIRE_PHASE_2' || mode === 'INDEPENDENT') {
+      this.hallUpCalls.clear();
+      this.hallDownCalls.clear();
+    }
+  }
+
+  triggerThermalOverloadFault() {
+    this.overloadThermalEnergy = this.olThermalLimitI2t;
+    this.overloadTripped = true;
+    this.relays.OL = true;
+  }
+
   pressCarCall(floor) {
+    if (this.serviceMode === 'FIRE_PHASE_1') return;
     if (floor >= 1 && floor <= this.floors) {
       this.carCalls.add(floor);
     }
   }
 
   pressHallCall(floor, dir) {
+    if (this.serviceMode !== 'NORMAL') return;
     if (floor < 1 || floor > this.floors) return;
     if (dir >= 0 && floor < this.floors) this.hallUpCalls.add(floor);
     if (dir <= 0 && floor > 1) this.hallDownCalls.add(floor);
@@ -274,12 +306,20 @@ export class Controller69UA {
     };
 
     if (this.phase === 'IDLE') {
-      if (handleMicroDriveRelevel()) return;
-      this.setRelaysIdle(needMg);
+      if (handleMicroDriveRelevel()) {
+        this.mgIdleTimer = 0;
+        this.mgAutoShutdownActive = false;
+        return;
+      }
       const next = this.pickNextTarget(currentFloor);
       if (next !== null) {
+        this.mgIdleTimer = 0;
+        this.mgAutoShutdownActive = false;
         if (next === currentFloor && selector.isLeveled) {
           this.clearCallsAt(currentFloor);
+          if (this.serviceMode === 'FIRE_PHASE_1' && currentFloor === this.fireRecallFloor) {
+            this.fireRecallComplete = true;
+          }
           door.requestOpen();
           this.phase = 'STOPPED_DOOR';
           return;
@@ -288,7 +328,18 @@ export class Controller69UA {
         this.travelDir = next > currentFloor ? 1 : -1;
         this.relays.MG = true;
         this.phase = drive.mgState === 'DELTA_RUN' ? 'CLOSE_DOOR' : 'WAIT_MG';
+        return;
       }
+      // F-26: MG idle auto-shutdown after no-load standby delay
+      if (drive.mgState === 'DELTA_RUN') {
+        this.mgIdleTimer += dt;
+        if (this.mgIdleTimer >= this.mgIdleShutdownSec) {
+          this.mgAutoShutdownActive = true;
+        }
+      } else {
+        this.mgIdleTimer = 0;
+      }
+      this.setRelaysIdle(needMg && !this.mgAutoShutdownActive);
       return;
     }
 
@@ -302,6 +353,12 @@ export class Controller69UA {
       ) {
         this.clearCallsAt(currentFloor);
         door.requestOpen();
+      }
+      if (this.serviceMode === 'FIRE_PHASE_1' && currentFloor === this.fireRecallFloor && selector.isLeveled) {
+        this.fireRecallComplete = true;
+        if (door.state === 'OPEN') door.phaseTimer = 0;
+        else if (door.state === 'CLOSED' || door.state === 'CLOSING') door.requestOpen();
+        return;
       }
       if (door.state === 'CLOSED' && doorsSafe) {
         this.arrivalLanternFloor = null;
@@ -499,6 +556,10 @@ export class Controller69UA {
       relevelingActive: this.relevelingActive,
       bsInterlockActive: this.bsInterlockActive,
       softStopActive: this.softStopActive,
+      serviceMode: this.serviceMode,
+      fireRecallComplete: this.fireRecallComplete,
+      mgIdleTimer: this.mgIdleTimer,
+      mgAutoShutdownActive: this.mgAutoShutdownActive,
       carCalls: [...this.carCalls].sort((a, b) => a - b),
       hallUpCalls: [...this.hallUpCalls].sort((a, b) => a - b),
       hallDownCalls: [...this.hallDownCalls].sort((a, b) => a - b),

@@ -84,6 +84,7 @@ export function buildMachineRoomAssembly({ elev }) {
   // --- F-21: Wall-Mounted Main Disconnect Switch Box & Floor Steel Cable Troughs ---
   const disconnectGroup = new THREE.Group();
   disconnectGroup.name = 'MainDisconnectSwitchBox';
+  disconnectGroup.userData = { interactiveType: 'mainDisconnect' };
   disconnectGroup.position.set(w / 2 - 0.14, mrY + 1.48, 1.38);
   const discCabinet = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.56, 0.34), mats.galvanizedSteel);
   disconnectGroup.add(discCabinet);

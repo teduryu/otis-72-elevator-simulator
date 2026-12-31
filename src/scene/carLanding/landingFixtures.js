@@ -217,6 +217,7 @@ export function buildLandingFixtures(mats, { elev }) {
       const fireBox = new THREE.Group();
       fireBox.name = 'FireRecall_Phase1_Switch';
       const fPlate = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.022), mats.redSafety);
+      fPlate.userData = { interactiveType: 'fireRecall' };
       fPlate.position.set(hallX, 1.48, doorZ + 0.062);
       fireBox.add(fPlate);
       const fJewel = new THREE.Mesh(

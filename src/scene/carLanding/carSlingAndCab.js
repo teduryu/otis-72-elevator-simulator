@@ -441,18 +441,21 @@ export function buildCarSlingAndCab(mats, { elev }) {
   const copBaseX = doorW / 2 + returnW * 0.5;
   const copOpenBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.016, 12), mats.machinedSteel);
   copOpenBtn.name = 'COP_DoorOpenBtn';
+  copOpenBtn.userData = { interactiveType: 'doorOpen' };
   copOpenBtn.rotation.x = Math.PI / 2;
   copOpenBtn.position.set(copBaseX - 0.045, 0.91, d / 2 - 0.07);
   cabBodyGroup.add(copOpenBtn);
 
   const copCloseBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.016, 12), mats.machinedSteel);
   copCloseBtn.name = 'COP_DoorCloseBtn';
+  copCloseBtn.userData = { interactiveType: 'doorClose' };
   copCloseBtn.rotation.x = Math.PI / 2;
   copCloseBtn.position.set(copBaseX + 0.045, 0.91, d / 2 - 0.07);
   cabBodyGroup.add(copCloseBtn);
 
   const copEStopBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.022, 12), mats.redSafety);
   copEStopBtn.name = 'COP_EStopBtn';
+  copEStopBtn.userData = { interactiveType: 'eStop' };
   copEStopBtn.rotation.x = Math.PI / 2;
   copEStopBtn.position.set(copBaseX - 0.045, 1.69, d / 2 - 0.072);
   cabBodyGroup.add(copEStopBtn);

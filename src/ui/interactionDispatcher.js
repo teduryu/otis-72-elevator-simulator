@@ -13,6 +13,12 @@ export const INTERACTIVE_TYPES = [
   'insDown',
   'pitStop',
   'safetyEdge',
+  'doorOpen',
+  'doorClose',
+  'fireRecall',
+  'mainDisconnect',
+  'manualBrakeRelease',
+  'govReset',
 ];
 
 /**
@@ -39,6 +45,18 @@ export function formatInteractiveLabel(payload) {
       return 'ピット ストップスイッチ (ASME A17.1)';
     case 'safetyEdge':
       return '6970A ドアセーフティシュー (閉扉反転)';
+    case 'doorOpen':
+      return 'COP 開扉ボタン (DOOR OPEN)';
+    case 'doorClose':
+      return 'COP 閉扉ボタン (DOOR CLOSE)';
+    case 'fireRecall':
+      return '1F 消防運転 Phase I 呼び戻しスイッチ';
+    case 'mainDisconnect':
+      return '機械室 主幹断路器 (MAIN DISCONNECT)';
+    case 'manualBrakeRelease':
+      return '#72 巻上機 手動ブレーキ解放レバー';
+    case 'govReset':
+      return 'Type F 調速機 手動リセットレバー';
     default:
       return '';
   }
@@ -176,6 +194,63 @@ export function dispatchInteractiveAction(sim, payload, phase = 'click') {
           ? '6970A セーフティシュー作動 → 反転開扉'
           : '6970A セーフティシュー接触（閉扉中のみ反転）',
         tone: reversed ? 'warn' : 'ok',
+      };
+    }
+
+    case 'doorOpen': {
+      sim.requestDoorOpen();
+      return { handled: true, message: 'COP: ドア開扉指令', tone: 'ok' };
+    }
+
+    case 'doorClose': {
+      sim.requestDoorClose();
+      return { handled: true, message: 'COP: ドア閉扉指令', tone: 'ok' };
+    }
+
+    case 'fireRecall': {
+      const nextMode = snap.controller.serviceMode === 'FIRE_PHASE_1' ? 'NORMAL' : 'FIRE_PHASE_1';
+      sim.setServiceMode(nextMode);
+      return {
+        handled: true,
+        message: nextMode === 'FIRE_PHASE_1'
+          ? '消防運転 Phase I 作動: 全呼び取消・1F 強制帰着'
+          : '消防運転 Phase I 解除: 通常運転へ復帰',
+        tone: nextMode === 'FIRE_PHASE_1' ? 'alert' : 'ok',
+      };
+    }
+
+    case 'mainDisconnect': {
+      const nextOpen = !Boolean(snap.ops && snap.ops.mainDisconnectOpen);
+      sim.setMainDisconnectOpen(nextOpen);
+      return {
+        handled: true,
+        message: nextOpen
+          ? '主幹断路器: 開放 (全電源遮断)'
+          : '主幹断路器: 投入 (電源復帰)',
+        tone: nextOpen ? 'alert' : 'ok',
+      };
+    }
+
+    case 'manualBrakeRelease': {
+      const nextRel = !Boolean(snap.ops && snap.ops.manualBrakeReleased);
+      sim.setManualBrakeReleased(nextRel);
+      return {
+        handled: true,
+        message: nextRel
+          ? '#72 手動ブレーキ解放レバー: 解放 (注意)'
+          : '#72 手動ブレーキ解放レバー: 制動復帰',
+        tone: nextRel ? 'warn' : 'ok',
+      };
+    }
+
+    case 'govReset': {
+      const ok = sim.resetGovernorManual();
+      return {
+        handled: true,
+        message: ok
+          ? 'Type F 調速機: 手動リセット完了'
+          : '非常止めウェッジ把持中のため先に点検上昇で解放してください',
+        tone: ok ? 'ok' : 'warn',
       };
     }
 

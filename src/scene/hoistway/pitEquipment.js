@@ -220,6 +220,7 @@ export function buildPitEquipment(mats, { elev }) {
 
   const lowerPitStopGroup = new THREE.Group();
   lowerPitStopGroup.name = 'LowerPitStopSwitch';
+  lowerPitStopGroup.userData = { interactiveType: 'pitStop' };
   lowerPitStopGroup.position.set(hwHalfX - 0.06, 1.12, 0.96);
   const lowerStopMat = mats.redSafety.clone();
   const lowerStopBox = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.13, 0.08), lowerStopMat);
