@@ -67,7 +67,10 @@ export class VerticalSliceScene {
       if (hint) hint.classList.add('fade-out');
     });
 
-    this._setupTouchGestures();
+    this._interactiveMeshes = [];
+    this._onInteract = null;
+    this._onHover = null;
+    this._activeHoldPayload = null;
 
     this._setupLights();
 
@@ -92,6 +95,10 @@ export class VerticalSliceScene {
       mats: this.machineRoom.mats,
     });
     this.scene.add(this.carLanding.root);
+
+    // Stage 4: Pre-index all interactive 3D controls once (zero per-frame traversal)
+    this._collectInteractiveMeshes();
+    this._setupTouchGestures();
 
     this.setCameraPreset('machine', this.elev.bottomFloorY, false);
     window.addEventListener('resize', () => this._onResize());
@@ -261,6 +268,36 @@ export class VerticalSliceScene {
     this.renderer.render(this.scene, this.camera);
   }
 
+  _collectInteractiveMeshes() {
+    this._interactiveMeshes.length = 0;
+    const roots = [this.machineRoom.root, this.hoistway.root, this.carLanding.root];
+    for (const root of roots) {
+      root.traverse((obj) => {
+        if (obj.isMesh && obj.userData && obj.userData.interactiveType) {
+          this._interactiveMeshes.push(obj);
+        }
+      });
+    }
+  }
+
+  /**
+   * Register Stage 4 3D raycast interaction & hover callbacks.
+   * Keeps src/scene/ strictly decoupled from src/sim/.
+   */
+  setInteractionCallbacks({ onInteract = null, onHover = null } = {}) {
+    this._onInteract = onInteract;
+    this._onHover = onHover;
+  }
+
+  _isObjectWorldVisible(obj) {
+    let cur = obj;
+    while (cur) {
+      if (!cur.visible) return false;
+      cur = cur.parent;
+    }
+    return true;
+  }
+
   _setupTouchGestures() {
     const dom = this.renderer.domElement;
     // Prevent iOS Safari native page pinch-zoom from hijacking 3D OrbitControls pinch
@@ -269,15 +306,34 @@ export class VerticalSliceScene {
     dom.addEventListener('gesturechange', blockSafariGesture, { passive: false });
     dom.addEventListener('gestureend', blockSafariGesture, { passive: false });
 
-    // Double-tap (touch) or double-click (desktop) -> smooth raycast focus onto tapped 3D component
+    // Reusable Raycaster & NDC vector (zero per-event heap allocations)
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     let downX = 0;
     let downY = 0;
+    let downTime = 0;
     let lastTapTime = 0;
     let lastTapX = 0;
     let lastTapY = 0;
     let activePointers = 0;
+    let hoveredPayload = null;
+
+    const pickInteractiveAt = (clientX, clientY) => {
+      if (this._interactiveMeshes.length === 0) return null;
+      const rect = dom.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return null;
+      ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ndc, this.camera);
+      const hits = raycaster.intersectObjects(this._interactiveMeshes, false);
+      for (let i = 0; i < hits.length; i += 1) {
+        const obj = hits[i].object;
+        if (this._isObjectWorldVisible(obj) && obj.userData && obj.userData.interactiveType) {
+          return obj.userData;
+        }
+      }
+      return null;
+    };
 
     const focusAtClientPoint = (clientX, clientY) => {
       const rect = dom.getBoundingClientRect();
@@ -305,20 +361,59 @@ export class VerticalSliceScene {
       }
     };
 
+    const releaseActiveHold = (phase) => {
+      if (!this._activeHoldPayload) return;
+      const payload = this._activeHoldPayload;
+      this._activeHoldPayload = null;
+      this.controls.enabled = true;
+      if (this._onInteract) this._onInteract(payload, phase);
+    };
+
     dom.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
       activePointers += 1;
       if (activePointers === 1) {
         downX = e.clientX;
         downY = e.clientY;
+        downTime = performance.now();
+        // Momentary hold-to-run TOC inspection buttons engage immediately on press
+        const hit = pickInteractiveAt(e.clientX, e.clientY);
+        if (hit && (hit.interactiveType === 'insUp' || hit.interactiveType === 'insDown')) {
+          this._activeHoldPayload = hit;
+          this.controls.enabled = false;
+          if (this._onInteract) this._onInteract(hit, 'down');
+        }
+      } else if (this._activeHoldPayload) {
+        releaseActiveHold('cancel');
       }
     });
 
     dom.addEventListener('pointerup', (e) => {
       const wasSingle = activePointers === 1;
       activePointers = Math.max(0, activePointers - 1);
-      if (!wasSingle || e.pointerType !== 'touch') return;
+
+      if (this._activeHoldPayload) {
+        releaseActiveHold('up');
+        lastTapTime = 0;
+        return;
+      }
+
+      if (!wasSingle) return;
       const moveDist = Math.hypot(e.clientX - downX, e.clientY - downY);
-      if (moveDist > 16) return;
+      const elapsed = performance.now() - downTime;
+      const tapThreshold = e.pointerType === 'touch' ? 14 : 9;
+
+      if (moveDist <= tapThreshold && elapsed < 450) {
+        const hit = pickInteractiveAt(e.clientX, e.clientY);
+        if (hit) {
+          lastTapTime = 0;
+          if (this._onInteract) this._onInteract(hit, 'click');
+          return;
+        }
+      }
+
+      // Double-tap on touch (non-interactive area) -> smooth raycast focus
+      if (e.pointerType !== 'touch' || moveDist > 16) return;
       const now = performance.now();
       if (now - lastTapTime < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 32) {
         lastTapTime = 0;
@@ -332,13 +427,37 @@ export class VerticalSliceScene {
 
     dom.addEventListener('pointercancel', () => {
       activePointers = Math.max(0, activePointers - 1);
+      releaseActiveHold('cancel');
+    });
+
+    dom.addEventListener('pointerleave', () => {
+      releaseActiveHold('cancel');
+      if (hoveredPayload !== null) {
+        hoveredPayload = null;
+        dom.style.cursor = '';
+        if (this._onHover) this._onHover(null, 0, 0);
+      }
+    });
+
+    dom.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || e.buttons !== 0) return;
+      const hit = pickInteractiveAt(e.clientX, e.clientY);
+      if (hit) {
+        dom.style.cursor = 'pointer';
+        hoveredPayload = hit;
+        if (this._onHover) this._onHover(hit, e.clientX, e.clientY);
+      } else if (hoveredPayload !== null) {
+        dom.style.cursor = '';
+        hoveredPayload = null;
+        if (this._onHover) this._onHover(null, 0, 0);
+      }
     });
 
     dom.addEventListener('dblclick', (e) => {
+      if (pickInteractiveAt(e.clientX, e.clientY)) return;
       focusAtClientPoint(e.clientX, e.clientY);
     });
   }
-
   _onResize() {
     const w = this.container.clientWidth;
     const h = Math.max(1, this.container.clientHeight);
