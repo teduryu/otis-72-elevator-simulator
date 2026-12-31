@@ -235,13 +235,16 @@ export function buildLandingFixtures(mats, { elev }) {
         const fa = floorAssemblies[i];
         const isActiveFloor = fa.floorNum === sel.currentFloor && sel.isLeveled;
 
-        // Mechanically couple hoistway landing doors to car doors ONLY at the leveled floor
-        const offset = isActiveFloor ? dState.panelOffsetM : 0;
+        // Per-floor 6940A / Spirator landing door coupling or independent self-closing (F-20)
+        const ld = dState.landingDoors ? dState.landingDoors[i] : null;
+        const offset = ld ? ld.panelOffsetM : (isActiveFloor ? dState.panelOffsetM : 0);
         fa.leftLeaf.position.x = -panelW / 2 - offset;
         fa.rightLeaf.position.x = panelW / 2 + offset;
 
-        // Strict 2-stage Otis 6940A interlock hook lift (smoothly lifts BEFORE door slides)
-        const hookLift = isActiveFloor ? (dState.lockHookLiftRatio ?? (!dState.interlockClosed ? 1 : 0)) : 0;
+        // Strict 2-stage Otis 6940A interlock hook lift (or manual latch lift)
+        const hookLift = ld
+          ? ld.latchLiftRatio
+          : (isActiveFloor ? (dState.lockHookLiftRatio ?? (!dState.interlockClosed ? 1 : 0)) : 0);
         fa.lockHookPivot.rotation.z = hookLift * 0.48;
 
         // φ6" Spirator closer reel unspools cable against torsion spring as landing door opens

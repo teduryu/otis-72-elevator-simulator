@@ -484,9 +484,14 @@ export function buildCarSlingAndCab(mats, { elev }) {
       tocDn.position.z = insDir < 0 ? 0.061 : 0.068;
       tocDnMat.emissive.setHex(insDir < 0 ? 0x38bdf8 : 0x000000);
 
-      // Light up 2040/TD74 neon-orange COP buttons inside the cab
+      // Light up 2040/TD74 neon-orange COP buttons with unified 60 Hz cold-cathode shimmer
+      const copShimmer = 0.84 + 0.16 * Math.sin(snap.simTime * 377.0);
       for (const [floor, mat] of copButtonMats.entries()) {
-        mat.emissive.setHex(ctrl.carCalls.includes(floor) ? 0xff5e1a : 0x000000);
+        if (ctrl.carCalls.includes(floor)) {
+          mat.emissive.setRGB(1.0 * copShimmer, 0.37 * copShimmer, 0.1 * copShimmer);
+        } else {
+          mat.emissive.setHex(0x000000);
+        }
       }
 
       // Update IEE projectional display only when floor or travel direction changes

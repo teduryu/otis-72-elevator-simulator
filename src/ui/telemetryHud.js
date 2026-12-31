@@ -503,7 +503,9 @@ export class TelemetryHud {
 
     const crankDeg = ((d.crankAngleRad * 180) / Math.PI).toFixed(0);
     const doorLabel = DOOR_STATE_LABELS[d.state] || d.state;
-    document.getElementById('t-door').textContent = `${doorLabel} (${crankDeg}°)`;
+    const keVal = (d.kineticEnergyFtLbf ?? 0).toFixed(1);
+    const nudgeTag = d.nudging ? ' • ナッジング' : '';
+    document.getElementById('t-door').textContent = `${doorLabel} (${crankDeg}° • ${keVal} ft-lbf${nudgeTag})`;
     document.getElementById('t-lock').textContent = d.interlockClosed ? '施錠 (安全)' : '解錠中';
 
     const estopBtn = document.getElementById('btn-estop');
