@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Otis #72 Machine — 3D Elevator Simulator (Phase 5 Safety Sandbox &amp; Audio)</title>
+  <title>Otis #72 Machine — Complete 3D Elevator Simulator (1945–1979)</title>
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
     {
@@ -17,9 +17,26 @@
 <body>
   <div id="viewport"></div>
 
+  <button id="btn-show-hud" class="floating-chip hidden">Show HUD (H)</button>
+
+  <div id="tour-banner" class="tour-banner hidden">
+    <div class="tour-head">
+      <strong id="tour-title">Guided Tour</strong>
+      <div class="tour-actions">
+        <button id="btn-tour-prev-bar" class="ctrl-btn">‹</button>
+        <button id="btn-tour-next-bar" class="ctrl-btn">›</button>
+        <button id="btn-tour-stop-bar" class="ctrl-btn">✕</button>
+      </div>
+    </div>
+    <p id="tour-detail"></p>
+  </div>
+
   <aside id="hud-left" class="panel">
     <header class="panel-header">
-      <h1>OTIS #72 MACHINE</h1>
+      <div class="header-top">
+        <h1>OTIS #72 MACHINE</h1>
+        <button id="btn-hide-hud" class="mini-btn" title="Hide HUD (H)">H</button>
+      </div>
       <p class="subtitle">1945–1979 DC Gearless • 500 fpm • 2:1 Double-Wrap</p>
     </header>
 
@@ -56,19 +73,35 @@
     </section>
 
     <section class="section">
-      <h2>Camera &amp; Cutaway</h2>
+      <h2>Camera &amp; Guided Tour (1–8)</h2>
       <div id="camera-grid" class="cam-grid">
-        <button data-cam="machine" class="cam-btn active">Machine Room</button>
-        <button data-cam="brakeComm" class="cam-btn">#72 Brake &amp; Comm</button>
-        <button data-cam="controller" class="cam-btn">69UA &amp; 6850BJ</button>
-        <button data-cam="cutaway" class="cam-btn">Full Cutaway</button>
-        <button data-cam="follow" class="cam-btn">Follow Car</button>
-        <button data-cam="cartop" class="cam-btn">Car Top / 6970A</button>
-        <button data-cam="pit" class="cam-btn">Pit / 2220 Buffers</button>
-        <button data-cam="landing" class="cam-btn">1F Landing / Rotodial</button>
+        <button data-cam="machine" class="cam-btn active">1 Machine Room</button>
+        <button data-cam="brakeComm" class="cam-btn">2 #72 Brake</button>
+        <button data-cam="controller" class="cam-btn">3 69UA/6850BJ</button>
+        <button data-cam="cutaway" class="cam-btn">4 Full Cutaway</button>
+        <button data-cam="follow" class="cam-btn">5 Follow Car</button>
+        <button data-cam="cartop" class="cam-btn">6 Car Top/6970A</button>
+        <button data-cam="pit" class="cam-btn">7 Pit / 2220</button>
+        <button data-cam="landing" class="cam-btn">8 1F Rotodial</button>
+      </div>
+      <div class="btn-row" style="margin-top:6px;">
+        <button id="btn-tour-toggle" class="ctrl-btn">▶ Tour</button>
+        <button id="btn-tour-prev" class="ctrl-btn">‹ Prev</button>
+        <button id="btn-tour-next" class="ctrl-btn">Next ›</button>
       </div>
       <div style="margin-top:6px;">
         <button id="btn-shaft-mode" class="ctrl-btn" style="width:100%;">Shaft Walls: Cutaway (On)</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Export glTF (.glb) &amp; Spec Ledger</h2>
+      <div class="btn-row btn-row-2">
+        <button id="btn-export-machine" class="ctrl-btn">Export #72 .GLB</button>
+        <button id="btn-export-full" class="ctrl-btn">Export Full .GLB</button>
+      </div>
+      <div style="margin-top:6px;">
+        <button id="btn-spec-ledger" class="ctrl-btn" style="width:100%;">View Spec Ledger (SSOT)</button>
       </div>
     </section>
 
@@ -122,7 +155,49 @@
         <div><dt>2220 Buffer</dt><dd id="t-buffer">0.0 in / 17.0 in</dd></div>
       </dl>
     </section>
+
+    <section class="section">
+      <h2>Render Performance</h2>
+      <dl class="telemetry">
+        <div><dt>FPS / Calls</dt><dd id="t-perf">60 fps • 0 calls</dd></div>
+        <div><dt>Triangles</dt><dd id="t-tris">0 tris</dd></div>
+      </dl>
+      <div style="margin-top:6px;">
+        <button id="btn-quality" class="ctrl-btn" style="width:100%;">Quality: Auto DPR</button>
+      </div>
+    </section>
   </aside>
+
+  <div id="spec-modal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h2>Otis #72 SSOT Provenance Spec Ledger</h2>
+          <p id="spec-count" class="subtitle"></p>
+        </div>
+        <button id="btn-spec-close" class="ctrl-btn">✕ Close</button>
+      </div>
+      <div class="modal-filters">
+        <button data-spec-filter="all" class="ctrl-btn active">All</button>
+        <button data-spec-filter="verified" class="ctrl-btn">Verified</button>
+        <button data-spec-filter="estimated" class="ctrl-btn">Estimated</button>
+        <button data-spec-filter="derived" class="ctrl-btn">Derived</button>
+      </div>
+      <div class="modal-table-wrap">
+        <table class="spec-table">
+          <thead>
+            <tr>
+              <th>Parameter Key</th>
+              <th>Value</th>
+              <th>Status</th>
+              <th>Source / Basis</th>
+            </tr>
+          </thead>
+          <tbody id="spec-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 
   <script type="module" src="./src/main.js"></script>
 </body>

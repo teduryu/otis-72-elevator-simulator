@@ -5,10 +5,13 @@ import { BUILDING_SPEC, computeBuildingElevations } from '../specs/index.js';
 import { buildMachineRoomAssembly } from './machineRoom/index.js';
 import { buildHoistwayAssembly } from './hoistway/index.js';
 import { buildCarAndLandingAssembly } from './carLanding/index.js';
+import { exportObjectToGlb } from './gltfExporter.js';
 
 /**
- * Otis #72 Machine Complete 3D Elevator Scene
- * (Phase 2 Machine Room + Phase 3 Hoistway/Pit/2:1 Roping + Phase 4 Car/6970A/6940A/2040/Rotodial).
+ * Otis #72 Machine Complete 3D Elevator Scene (Phases 2–6):
+ * - Smooth cubic-eased camera tweening + live delta-Y tracking for follow & cartop modes
+ * - Dynamic DPR quality selector + live FPS / draw-call / triangle telemetry
+ * - Browser-native glTF 2.0 (.glb) export for Machine Room or Complete 10-Story System
  * Reads simulation snapshots only — zero physics/control logic lives here.
  */
 export class VerticalSliceScene {
@@ -17,13 +20,19 @@ export class VerticalSliceScene {
     this.elev = computeBuildingElevations(BUILDING_SPEC);
     this.cameraMode = 'machine';
     this._lastFollowCarY = this.elev.bottomFloorY;
+    this._tween = null;
+    this._lastRenderTs = performance.now();
+    this._fpsFrames = 0;
+    this._fpsLastSample = performance.now();
+    this._fps = 60;
+    this.dprMode = 'auto';
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0c1015);
 
     this.camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.05, 250);
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this._applyPixelRatio();
     this.renderer.setSize(container.clientWidth, container.clientHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
@@ -35,6 +44,10 @@ export class VerticalSliceScene {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
+    // Immediately cancel camera tween when the user grabs OrbitControls
+    this.controls.addEventListener('start', () => {
+      this._tween = null;
+    });
 
     this._setupLights();
 
@@ -60,7 +73,7 @@ export class VerticalSliceScene {
     });
     this.scene.add(this.carLanding.root);
 
-    this.setCameraPreset('machine', this.elev.bottomFloorY);
+    this.setCameraPreset('machine', this.elev.bottomFloorY, false);
     window.addEventListener('resize', () => this._onResize());
   }
 
@@ -74,66 +87,143 @@ export class VerticalSliceScene {
     fill.position.set(-12, 30, -16);
     this.scene.add(fill);
 
-    // Dedicated warm pit work light for inspecting Otis 2220 oil buffers & tension sheaves
     const pitLight = new THREE.PointLight(0xffe7c2, 12.0, 10);
     pitLight.position.set(0.8, 1.9, 0.6);
     this.scene.add(pitLight);
 
-    // Dedicated 1F Lobby architectural light for brass Rotodial & 2040/TD74 hall touch station
     const lobbyLight = new THREE.PointLight(0xfff1d6, 14.0, 9);
     lobbyLight.position.set(0.4, this.elev.bottomFloorY + 2.75, 2.5);
     this.scene.add(lobbyLight);
+  }
+
+  _applyPixelRatio() {
+    const nativeDpr = window.devicePixelRatio || 1;
+    let target = Math.min(nativeDpr, 1.75);
+    if (this.dprMode === 'high') target = Math.min(nativeDpr, 2.0);
+    if (this.dprMode === 'eco') target = 1.0;
+    this.renderer.setPixelRatio(target);
+  }
+
+  setQualityMode(mode) {
+    this.dprMode = mode;
+    this._applyPixelRatio();
   }
 
   setShaftMode(mode) {
     this.hoistway.setShaftMode(mode);
   }
 
-  setCameraPreset(mode, carY = this.elev.bottomFloorY) {
-    this.cameraMode = mode;
+  _computePresetPose(mode, carY) {
     const mrY = this.elev.machineRoomFloorY;
+    const pos = new THREE.Vector3();
+    const target = new THREE.Vector3();
 
     if (mode === 'cutaway') {
-      this.camera.position.set(22, this.elev.travel * 0.62, 28);
-      this.controls.target.set(0, this.elev.travel * 0.55, 0);
+      pos.set(22, this.elev.travel * 0.62, 28);
+      target.set(0, this.elev.travel * 0.55, 0);
     } else if (mode === 'follow') {
-      this._lastFollowCarY = carY;
-      this.controls.target.set(0, carY + 1.4, 0);
-      this.camera.position.set(4.8, carY + 2.3, 6.2);
+      pos.set(4.8, carY + 2.3, 6.2);
+      target.set(0, carY + 1.4, 0);
     } else if (mode === 'machine') {
-      this.camera.position.set(2.9, mrY + 2.35, 3.55);
-      this.controls.target.set(0, mrY + 0.88, -0.15);
+      pos.set(2.9, mrY + 2.35, 3.55);
+      target.set(0, mrY + 0.88, -0.15);
     } else if (mode === 'brakeComm') {
-      this.camera.position.set(0.65, mrY + 1.38, 1.55);
-      this.controls.target.set(0.22, mrY + 0.94, -0.2);
+      pos.set(0.65, mrY + 1.38, 1.55);
+      target.set(0.22, mrY + 0.94, -0.2);
     } else if (mode === 'controller') {
-      this.camera.position.set(-0.35, mrY + 1.55, 0.95);
-      this.controls.target.set(1.55, mrY + 1.18, -0.12);
+      pos.set(-0.35, mrY + 1.55, 0.95);
+      target.set(1.55, mrY + 1.18, -0.12);
     } else if (mode === 'cartop') {
-      this._lastFollowCarY = carY;
-      this.camera.position.set(1.75, carY + 3.25, 2.35);
-      this.controls.target.set(0, carY + 2.55, 0.45);
+      pos.set(1.75, carY + 3.25, 2.35);
+      target.set(0, carY + 2.55, 0.45);
     } else if (mode === 'pit') {
-      this.camera.position.set(2.6, 1.65, 2.9);
-      this.controls.target.set(-0.1, 0.85, -0.45);
+      pos.set(2.6, 1.65, 2.9);
+      target.set(-0.1, 0.85, -0.45);
     } else if (mode === 'landing') {
-      this.camera.position.set(0.65, this.elev.bottomFloorY + 1.65, 3.65);
-      this.controls.target.set(0.1, this.elev.bottomFloorY + 1.55, 1.0);
+      pos.set(0.65, this.elev.bottomFloorY + 1.65, 3.65);
+      target.set(0.1, this.elev.bottomFloorY + 1.55, 1.0);
+    } else {
+      pos.set(2.9, mrY + 2.35, 3.55);
+      target.set(0, mrY + 0.88, -0.15);
     }
-    this.controls.update();
+    return { pos, target };
+  }
+
+  setCameraPreset(mode, carY = this.elev.bottomFloorY, animate = true) {
+    this.cameraMode = mode;
+    if (mode === 'follow' || mode === 'cartop') {
+      this._lastFollowCarY = carY;
+    }
+    const { pos, target } = this._computePresetPose(mode, carY);
+
+    if (!animate) {
+      this._tween = null;
+      this.camera.position.copy(pos);
+      this.controls.target.copy(target);
+      this.controls.update();
+      return;
+    }
+
+    this._tween = {
+      startPos: this.camera.position.clone(),
+      endPos: pos,
+      startTarget: this.controls.target.clone(),
+      endTarget: target,
+      elapsed: 0,
+      duration: 0.75,
+    };
+  }
+
+  async exportGlb(scope = 'machine') {
+    if (scope === 'machine') {
+      return exportObjectToGlb(this.machineRoom.root, 'otis-72-machine-room.glb');
+    }
+    return exportObjectToGlb(this.scene, 'otis-72-complete-system.glb');
+  }
+
+  getPerformanceStats() {
+    const info = this.renderer.info.render;
+    return {
+      fps: this._fps,
+      drawCalls: info.calls,
+      triangles: info.triangles,
+      dpr: this.renderer.getPixelRatio(),
+    };
   }
 
   /**
    * Apply headless simulation snapshot to all 3D transforms.
    */
   syncFromSnapshot(snap) {
+    const now = performance.now();
+    const frameDt = Math.min(0.1, Math.max(0.001, (now - this._lastRenderTs) / 1000));
+    this._lastRenderTs = now;
+
+    this._fpsFrames += 1;
+    if (now - this._fpsLastSample >= 500) {
+      this._fps = Math.round((this._fpsFrames * 1000) / (now - this._fpsLastSample));
+      this._fpsFrames = 0;
+      this._fpsLastSample = now;
+    }
+
     const m = snap.mechanics;
 
     this.machineRoom.update(snap);
     this.hoistway.update(snap);
     this.carLanding.update(snap);
 
-    if (this.cameraMode === 'follow' || this.cameraMode === 'cartop') {
+    if (this._tween) {
+      this._tween.elapsed += frameDt;
+      const t = Math.min(1, this._tween.elapsed / this._tween.duration);
+      // Smooth cubic ease-in-out
+      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      this.camera.position.lerpVectors(this._tween.startPos, this._tween.endPos, ease);
+      this.controls.target.lerpVectors(this._tween.startTarget, this._tween.endTarget, ease);
+      if (t >= 1) {
+        this._tween = null;
+        this._lastFollowCarY = m.carY;
+      }
+    } else if (this.cameraMode === 'follow' || this.cameraMode === 'cartop') {
       const deltaY = m.carY - this._lastFollowCarY;
       this.camera.position.y += deltaY;
       this.controls.target.y += deltaY;

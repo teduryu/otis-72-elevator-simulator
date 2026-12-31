@@ -14,17 +14,30 @@ const RELAY_LABELS = [
   ['SUICIDE', 'SUI'],
 ];
 
+const CAM_HOTKEYS = ['machine', 'brakeComm', 'controller', 'cutaway', 'follow', 'cartop', 'pit', 'landing'];
+const QUALITY_MODES = [
+  ['auto', 'Quality: Auto DPR'],
+  ['high', 'Quality: High (2× DPR)'],
+  ['eco', 'Quality: Eco (1× DPR)'],
+];
+
 /**
- * Interactive Otis 2040/TD74 COP, Phase 5 Safety Sandbox, Audio Toggle & Live Engineering Telemetry HUD.
+ * Interactive Otis 2040/TD74 COP, Phase 5 Safety Sandbox & Audio,
+ * and Phase 6 Guided Tour, glTF Export, Spec Ledger & Performance HUD.
  */
 export class TelemetryHud {
-  constructor(sim, sceneView, audioEngine = null) {
+  constructor(sim, sceneView, audioEngine = null, tour = null, specModal = null) {
     this.sim = sim;
     this.sceneView = sceneView;
     this.audio = audioEngine;
+    this.tour = tour;
+    this.specModal = specModal;
     this.floorButtons = new Map();
     this.relayEls = new Map();
     this.shaftMode = 'cutaway';
+    this.qualityIdx = 0;
+    this.hudHidden = false;
+    this._lastPerfUi = 0;
 
     this._buildCopButtons();
     this._buildRelayStrip();
@@ -55,10 +68,14 @@ export class TelemetryHud {
     }
   }
 
-  _selectCamera(camKey) {
+  highlightCameraButton(camKey) {
     const camBtns = document.querySelectorAll('.cam-btn');
     camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === camKey));
-    this.sceneView.setCameraPreset(camKey, this.sim.getSnapshot().mechanics.carY);
+  }
+
+  _selectCamera(camKey) {
+    this.highlightCameraButton(camKey);
+    this.sceneView.setCameraPreset(camKey, this.sim.getSnapshot().mechanics.carY, true);
   }
 
   _syncLoadUi(kg) {
@@ -69,6 +86,36 @@ export class TelemetryHud {
       const lb = Math.round(kg / LB_TO_KG);
       label.textContent = `${kg} kg (${lb.toLocaleString()} lb)`;
     }
+  }
+
+  _setHudHidden(hidden) {
+    this.hudHidden = Boolean(hidden);
+    const left = document.getElementById('hud-left');
+    const right = document.getElementById('hud-right');
+    const showBtn = document.getElementById('btn-show-hud');
+    if (left) left.classList.toggle('hidden', this.hudHidden);
+    if (right) right.classList.toggle('hidden', this.hudHidden);
+    if (showBtn) showBtn.classList.toggle('hidden', !this.hudHidden);
+  }
+
+  updateTourBanner(stop, active) {
+    const banner = document.getElementById('tour-banner');
+    const titleEl = document.getElementById('tour-title');
+    const detailEl = document.getElementById('tour-detail');
+    const toggleBtn = document.getElementById('btn-tour-toggle');
+
+    if (toggleBtn) {
+      toggleBtn.textContent = active ? '⏸ Stop' : '▶ Tour';
+      toggleBtn.classList.toggle('active', active);
+    }
+    if (!banner) return;
+    if (!active || !stop) {
+      banner.classList.add('hidden');
+      return;
+    }
+    if (titleEl) titleEl.textContent = stop.title;
+    if (detailEl) detailEl.textContent = stop.detail;
+    banner.classList.remove('hidden');
   }
 
   _bindControls() {
@@ -100,6 +147,7 @@ export class TelemetryHud {
     const overspeedBtn = document.getElementById('btn-test-overspeed');
     if (overspeedBtn) {
       overspeedBtn.addEventListener('click', () => {
+        if (this.tour && this.tour.active) this.tour.stop();
         this.sim.startOverspeedTest();
         this._syncLoadUi(1588);
         this._selectCamera('follow');
@@ -109,6 +157,7 @@ export class TelemetryHud {
     const bufferBtn = document.getElementById('btn-test-buffer');
     if (bufferBtn) {
       bufferBtn.addEventListener('click', () => {
+        if (this.tour && this.tour.active) this.tour.stop();
         this.sim.startBufferTest();
         this._syncLoadUi(1588);
         this._selectCamera('pit');
@@ -121,6 +170,7 @@ export class TelemetryHud {
 
     if (insModeBtn) {
       insModeBtn.addEventListener('click', () => {
+        if (this.tour && this.tour.active) this.tour.stop();
         const isIns = this.sim.getSnapshot().safety.testMode === 'INSPECTION';
         this.sim.setInspectionMode(!isIns);
         if (!isIns) {
@@ -152,12 +202,37 @@ export class TelemetryHud {
       });
     }
 
+    // --- Camera Presets & Phase 6 Guided Tour ---
     const camBtns = document.querySelectorAll('.cam-btn');
     camBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
+        if (this.tour && this.tour.active) this.tour.stop();
         this._selectCamera(btn.dataset.cam);
       });
     });
+
+    const bindTourBtn = (id, fn) => {
+      const el = document.getElementById(id);
+      if (el && this.tour) el.addEventListener('click', fn);
+    };
+    bindTourBtn('btn-tour-toggle', () => {
+      const started = this.tour.toggle();
+      // Trigger a lively demo trip to 10F if idle at 1F when tour begins
+      if (started && this.sim.getSnapshot().controller.phase === 'IDLE') {
+        this.sim.pressCarCall(10);
+      }
+    });
+    bindTourBtn('btn-tour-prev', () => {
+      if (!this.tour.active) this.tour.start();
+      else this.tour.prev();
+    });
+    bindTourBtn('btn-tour-next', () => {
+      if (!this.tour.active) this.tour.start();
+      else this.tour.next();
+    });
+    bindTourBtn('btn-tour-prev-bar', () => this.tour.prev());
+    bindTourBtn('btn-tour-next-bar', () => this.tour.next());
+    bindTourBtn('btn-tour-stop-bar', () => this.tour.stop());
 
     const shaftBtn = document.getElementById('btn-shaft-mode');
     if (shaftBtn) {
@@ -168,6 +243,63 @@ export class TelemetryHud {
           this.shaftMode === 'cutaway' ? 'Shaft Walls: Cutaway (On)' : 'Shaft Walls: Wireframe Only';
       });
     }
+
+    // --- Phase 6 glTF 2.0 (.glb) Export & Spec Ledger Modal ---
+    const bindExport = (id, scope, defaultLabel) => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        btn.textContent = 'Exporting...';
+        try {
+          await this.sceneView.exportGlb(scope);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = defaultLabel;
+        }
+      });
+    };
+    bindExport('btn-export-machine', 'machine', 'Export #72 .GLB');
+    bindExport('btn-export-full', 'all', 'Export Full .GLB');
+
+    const specBtn = document.getElementById('btn-spec-ledger');
+    if (specBtn && this.specModal) {
+      specBtn.addEventListener('click', () => this.specModal.open());
+    }
+
+    // --- Phase 6 Quality Toggle & HUD Hide/Show + Keyboard Shortcuts ---
+    const qualityBtn = document.getElementById('btn-quality');
+    if (qualityBtn) {
+      qualityBtn.addEventListener('click', () => {
+        this.qualityIdx = (this.qualityIdx + 1) % QUALITY_MODES.length;
+        const [mode, text] = QUALITY_MODES[this.qualityIdx];
+        this.sceneView.setQualityMode(mode);
+        qualityBtn.textContent = text;
+      });
+    }
+
+    const hideBtn = document.getElementById('btn-hide-hud');
+    const showBtn = document.getElementById('btn-show-hud');
+    if (hideBtn) hideBtn.addEventListener('click', () => this._setHudHidden(true));
+    if (showBtn) showBtn.addEventListener('click', () => this._setHudHidden(false));
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
+      if (e.key === 'h' || e.key === 'H') {
+        this._setHudHidden(!this.hudHidden);
+      } else if (e.key === 'Escape' && this.specModal) {
+        this.specModal.close();
+      } else if (e.key === ' ' && this.tour) {
+        e.preventDefault();
+        this.tour.toggle();
+      } else if (e.key >= '1' && e.key <= '8') {
+        const cam = CAM_HOTKEYS[Number(e.key) - 1];
+        if (cam) {
+          if (this.tour && this.tour.active) this.tour.stop();
+          this._selectCamera(cam);
+        }
+      }
+    });
 
     const slider = document.getElementById('load-slider');
     const updateLoad = () => {
@@ -218,7 +350,6 @@ export class TelemetryHud {
     document.getElementById('t-door').textContent = `${d.state} (${crankDeg}°)`;
     document.getElementById('t-lock').textContent = d.interlockClosed ? 'LOCKED (SAFE)' : 'UNLOCKED';
 
-    // --- Phase 5 Safety Telemetry & INS Button State ---
     if (saf) {
       const isIns = saf.testMode === 'INSPECTION';
       const insModeBtn = document.getElementById('btn-ins-mode');
@@ -253,6 +384,17 @@ export class TelemetryHud {
         bufEl.textContent = `${saf.bufferCompressionIn.toFixed(1)} in / 17.0 in${sw}`;
         bufEl.className = saf.bufferSwitchTripped ? 'badge-warn' : '';
       }
+    }
+
+    // Update 60 fps Performance telemetry at 2 Hz
+    const now = performance.now();
+    if (now - this._lastPerfUi >= 500 && this.sceneView.getPerformanceStats) {
+      this._lastPerfUi = now;
+      const perf = this.sceneView.getPerformanceStats();
+      const perfEl = document.getElementById('t-perf');
+      const trisEl = document.getElementById('t-tris');
+      if (perfEl) perfEl.textContent = `${perf.fps} fps • ${perf.drawCalls} calls`;
+      if (trisEl) trisEl.textContent = `${perf.triangles.toLocaleString()} tris (${perf.dpr.toFixed(1)}×)`;
     }
   }
 }

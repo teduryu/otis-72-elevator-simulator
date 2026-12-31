@@ -23,6 +23,8 @@ html, body, #viewport {
   font-size: 12px;
 }
 
+.hidden { display: none !important; }
+
 .panel {
   position: fixed;
   top: 12px;
@@ -39,6 +41,42 @@ html, body, #viewport {
 
 #hud-left { left: 12px; }
 #hud-right { right: 12px; width: 280px; }
+
+.header-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.mini-btn {
+  background: #1b2430;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 7px;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.mini-btn:hover { color: #fff; border-color: #6b88a4; }
+
+.floating-chip {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 20;
+  background: var(--panel-bg);
+  color: #fff;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 7px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+.floating-chip:hover { border-color: #6b88a4; }
 
 .panel-header h1 {
   font-size: 14px;
@@ -184,6 +222,86 @@ html, body, #viewport {
   color: #ffe8b3;
 }
 
+/* Phase 6 Guided Tour Bottom Banner */
+.tour-banner {
+  position: fixed;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 590px));
+  min-width: 300px;
+  background: rgba(14, 20, 27, 0.92);
+  border: 1px solid #46b676;
+  border-radius: 10px;
+  padding: 12px 14px;
+  backdrop-filter: blur(10px);
+  z-index: 15;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+}
+.tour-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 5px;
+}
+.tour-head strong { color: #fff; font-size: 12.5px; }
+.tour-actions { display: flex; gap: 4px; }
+.tour-actions .ctrl-btn { padding: 3px 8px; }
+.tour-banner p { color: #c7d6e5; font-size: 11.5px; line-height: 1.45; }
+
+/* Phase 6 Spec Ledger Modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(6, 10, 14, 0.78);
+  backdrop-filter: blur(6px);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.modal-card {
+  width: min(880px, 95vw);
+  max-height: 86vh;
+  background: #121821;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.modal-header h2 { font-size: 15px; color: #fff; }
+.modal-filters { display: flex; gap: 6px; }
+.modal-filters .ctrl-btn { padding: 5px 12px; }
+.modal-table-wrap { overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; }
+.spec-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.spec-table th, .spec-table td {
+  padding: 7px 9px;
+  text-align: left;
+  border-bottom: 1px solid rgba(148, 175, 200, 0.14);
+}
+.spec-table th { background: #18212d; color: var(--muted); position: sticky; top: 0; }
+.spec-table .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.tag {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.tag-verified { background: #173c2b; color: #4ade80; }
+.tag-estimated { background: #3b2d13; color: #f5b942; }
+.tag-derived { background: #172f4a; color: #60a5fa; }
+
 @media (max-width: 900px) {
   .panel {
     width: 215px;
@@ -192,5 +310,9 @@ html, body, #viewport {
   }
   #hud-right {
     width: 225px;
+  }
+  .tour-banner {
+    width: calc(100vw - 24px);
+    min-width: 0;
   }
 }

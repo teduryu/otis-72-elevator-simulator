@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { ElevatorSimulation } from '../src/sim/elevatorSim.js';
+import { GUIDED_TOUR_STOPS, GuidedTourController } from '../src/scene/guidedTour.js';
+import { flattenSpecLedger } from '../src/ui/specLedgerModal.js';
 
 const MR_DIR = path.resolve(process.cwd(), 'src/scene/machineRoom');
 const MR_MODULES = [
@@ -33,7 +35,7 @@ const CL_MODULES = [
   'index.js',
 ];
 
-test('Phase 2–5 Scene & Audio Modules: all 17 3D builders + Web Audio engine exist and stay decoupled from src/sim/', () => {
+test('Phase 2–6 Scene, Audio & Tour Modules: all 3D builders + Audio + Tour + glTF Exporter stay decoupled from src/sim/', () => {
   const groups = [
     ['machineRoom', MR_DIR, MR_MODULES],
     ['hoistway', HW_DIR, HW_MODULES],
@@ -51,10 +53,37 @@ test('Phase 2–5 Scene & Audio Modules: all 17 3D builders + Web Audio engine e
     }
   }
 
-  const audioPath = path.resolve(process.cwd(), 'src/audio/elevatorAudio.js');
-  assert.ok(fs.existsSync(audioPath), 'Missing Phase 5 Web Audio module: src/audio/elevatorAudio.js');
-  const audioContent = fs.readFileSync(audioPath, 'utf8');
-  assert.ok(!/from\s+['"][^'"]*\/sim\//.test(audioContent), 'elevatorAudio.js must not import src/sim/ directly');
+  for (const rel of ['src/audio/elevatorAudio.js', 'src/scene/guidedTour.js', 'src/scene/gltfExporter.js']) {
+    const full = path.resolve(process.cwd(), rel);
+    assert.ok(fs.existsSync(full), `Missing module: ${rel}`);
+    const content = fs.readFileSync(full, 'utf8');
+    assert.ok(!/from\s+['"][^'"]*\/sim\//.test(content), `${rel} must not import src/sim/ directly`);
+  }
+});
+
+test('Phase 6 Guided Tour & SSOT Spec Ledger: 6 tour stops cycle cleanly and ledger flattens all provenance rows', () => {
+  assert.equal(GUIDED_TOUR_STOPS.length, 6);
+  const visited = [];
+  const tour = new GuidedTourController({
+    intervalSec: 5.0,
+    onStopChange: (stop, active) => {
+      if (active && stop) visited.push(stop.id);
+    },
+  });
+  tour.start();
+  assert.equal(tour.active, true);
+  tour.update(5.1);
+  tour.next();
+  tour.prev();
+  tour.stop();
+  assert.equal(tour.active, false);
+  assert.ok(visited.length >= 3, 'Guided tour must emit stop changes');
+
+  const rows = flattenSpecLedger();
+  assert.ok(rows.length >= 50, `Expected >= 50 SSOT spec rows, got ${rows.length}`);
+  assert.ok(rows.some((r) => r.status === 'verified'));
+  assert.ok(rows.some((r) => r.status === 'estimated'));
+  assert.ok(rows.some((r) => r.status === 'derived'));
 });
 
 test('Phase 2–5 SSOT Grounding: #72 Machine, ISO T-Rails, Otis 2220, 6261C, 6970A & 2040/TD74 derive from src/specs/', () => {
@@ -92,7 +121,7 @@ test('Phase 2–5 SSOT Grounding: #72 Machine, ISO T-Rails, Otis 2220, 6261C, 69
   assert.ok(landing.includes('spiratorCloserDiameter') && landing.includes('touchTubeHeight') && landing.includes('interlockClosed'));
 });
 
-test('Snapshot Contract Guardrail: all Phase 2–5 scene & audio modules reference only valid ElevatorSimulation snapshot keys', () => {
+test('Snapshot Contract Guardrail: all Phase 2–6 scene & audio modules reference only valid ElevatorSimulation snapshot keys', () => {
   const sim = new ElevatorSimulation();
   const snap = sim.getSnapshot();
   assert.equal(typeof snap.simTime, 'number');
