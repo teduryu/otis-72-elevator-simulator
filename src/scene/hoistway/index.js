@@ -35,6 +35,9 @@ export function buildHoistwayAssembly({ elev, mats: sharedMats, driveWorldPos, d
     setShaftMode(mode) {
       shaft.setShaftMode(mode);
     },
+    setFasciaVisible(visible) {
+      shaft.setFasciaVisible(visible);
+    },
     update(snap) {
       rails.update(snap);
       pit.update(snap);

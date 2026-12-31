@@ -235,6 +235,28 @@ export function createMachineRoomMaterials() {
       metalness: 0.3,
       roughness: 0.45,
     }),
+    sightGlass: new THREE.MeshStandardMaterial({
+      color: 0xd9c28a,
+      metalness: 0.08,
+      roughness: 0.12,
+      transparent: true,
+      opacity: 0.48,
+    }),
+    ceramic: new THREE.MeshStandardMaterial({
+      color: 0xe6e1d5,
+      metalness: 0.05,
+      roughness: 0.25,
+    }),
+    galvanizedSteel: new THREE.MeshStandardMaterial({
+      color: 0x7c8792,
+      metalness: 0.72,
+      roughness: 0.48,
+    }),
+    leadSeal: new THREE.MeshStandardMaterial({
+      color: 0x5c636a,
+      metalness: 0.55,
+      roughness: 0.65,
+    }),
   };
 }
 
@@ -260,8 +282,9 @@ export function createHelicalSpringGeometry(outerRadius, wireRadius, length, tur
 /**
  * Generates a multi-groove traction sheave rim via LatheGeometry (axis along Y,
  * caller rotates Z by PI/2 to align shaft along X).
+ * F-21: Uses accurate semicircular U-groove profiles for double-wrap gearless sheaves.
  */
-export function createGroovedSheaveGeometry(outerRadius, grooveCount, groovePitch, grooveDepth = 0.014) {
+export function createGroovedSheaveGeometry(outerRadius, grooveCount, groovePitch, grooveDepth = 0.014, uSegments = 8) {
   const rimWidth = grooveCount * groovePitch + 0.036;
   const halfW = rimWidth / 2;
   const innerRimR = outerRadius * 0.78;
@@ -272,11 +295,27 @@ export function createGroovedSheaveGeometry(outerRadius, grooveCount, groovePitc
   pts.push(new THREE.Vector2(outerRadius, -halfW));
 
   const startY = -((grooveCount - 1) * groovePitch) / 2;
+  const halfG = Math.min(groovePitch * 0.36, grooveDepth * 0.52);
+  const uRadius = Math.max(0.002, halfG);
+  const straightDepth = Math.max(0, grooveDepth - uRadius);
+
   for (let i = 0; i < grooveCount; i += 1) {
     const cy = startY + i * groovePitch;
-    const halfG = groovePitch * 0.34;
+    // Left lip -> vertical U-groove throat -> semicircular bottom arc -> right throat -> right lip
     pts.push(new THREE.Vector2(outerRadius, cy - halfG));
-    pts.push(new THREE.Vector2(outerRadius - grooveDepth, cy));
+    if (straightDepth > 1e-4) {
+      pts.push(new THREE.Vector2(outerRadius - straightDepth, cy - halfG));
+    }
+    for (let s = 0; s <= uSegments; s += 1) {
+      // Angle sweeps from -PI/2 (left side) through 0 (bottom) to +PI/2 (right side)
+      const theta = -Math.PI / 2 + (s / uSegments) * Math.PI;
+      const r = outerRadius - straightDepth - Math.cos(theta) * uRadius;
+      const y = cy + Math.sin(theta) * halfG;
+      pts.push(new THREE.Vector2(r, y));
+    }
+    if (straightDepth > 1e-4) {
+      pts.push(new THREE.Vector2(outerRadius - straightDepth, cy + halfG));
+    }
     pts.push(new THREE.Vector2(outerRadius, cy + halfG));
   }
 
@@ -284,5 +323,7 @@ export function createGroovedSheaveGeometry(outerRadius, grooveCount, groovePitc
   pts.push(new THREE.Vector2(innerRimR, halfW));
   pts.push(new THREE.Vector2(innerRimR, -halfW));
 
-  return new THREE.LatheGeometry(pts, 48);
+  const geo = new THREE.LatheGeometry(pts, 48);
+  geo.userData = { grooveProfile: 'U-groove', grooveCount, groovePitch, grooveDepth };
+  return geo;
 }

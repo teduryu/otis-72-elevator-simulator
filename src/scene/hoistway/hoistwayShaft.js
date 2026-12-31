@@ -135,10 +135,37 @@ export function buildHoistwayShaft(mats, { elev }) {
     }
   }
 
+  // --- F-22: Vertical Hoistway Wireway & Toggleable Front Fascia Plates ---
+  const wirewayGroup = new THREE.Group();
+  wirewayGroup.name = 'HoistwayWireway_Vertical';
+  const wireway = new THREE.Mesh(new THREE.BoxGeometry(0.11, shaftH - 0.6, 0.09), mats.galvanizedSteel);
+  wireway.position.set(-w / 2 + 0.12, (shaftH - 0.6) / 2 + 0.3, -0.35);
+  wirewayGroup.add(wireway);
+  root.add(wirewayGroup);
+
+  const fasciaGroup = new THREE.Group();
+  fasciaGroup.name = 'FrontFasciaPlates';
+  const fasciaMat = mats.galvanizedSteel.clone();
+  fasciaMat.transparent = true;
+  fasciaMat.opacity = 0.28;
+  for (let i = 0; i < elev.floorElevations.length - 1; i += 1) {
+    const yBot = elev.floorElevations[i] + doorH + 0.14;
+    const yTop = elev.floorElevations[i + 1];
+    const fH = Math.max(0.2, yTop - yBot);
+    const plate = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.16, fH, 0.016), fasciaMat);
+    plate.position.set(0, yBot + fH / 2, d / 2 - 0.01);
+    fasciaGroup.add(plate);
+  }
+  fasciaGroup.visible = false; // Default off in cutaway so car/doors remain unobscured
+  root.add(fasciaGroup);
+
   return {
     root,
     setShaftMode(mode) {
       wallGroup.visible = mode !== 'wireframe';
+    },
+    setFasciaVisible(visible) {
+      fasciaGroup.visible = Boolean(visible);
     },
   };
 }

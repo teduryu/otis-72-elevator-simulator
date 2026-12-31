@@ -202,6 +202,69 @@ export function buildPitEquipment(mats, { elev }) {
 
   root.add(pitStopGroup);
 
+  // --- F-22: CWT Guard Screen, Lower Pit Stop Switch, Guarded Pit Cage Work Light & Sump Pump ---
+  const cwtGuardGroup = new THREE.Group();
+  cwtGuardGroup.name = 'CWTGuardScreen_Pit';
+  cwtGuardGroup.position.set(0, 1.05, -0.68);
+  const screenMat = mats.galvanizedSteel.clone();
+  screenMat.transparent = true;
+  screenMat.opacity = 0.55;
+  const screenPanel = new THREE.Mesh(new THREE.BoxGeometry(1.56, 1.65, 0.018), screenMat);
+  cwtGuardGroup.add(screenPanel);
+  for (const sx of [-0.78, 0.78]) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(0.035, 1.95, 0.035), mats.darkSteel);
+    post.position.set(sx, -0.075, 0);
+    cwtGuardGroup.add(post);
+  }
+  root.add(cwtGuardGroup);
+
+  const lowerPitStopGroup = new THREE.Group();
+  lowerPitStopGroup.name = 'LowerPitStopSwitch';
+  lowerPitStopGroup.position.set(hwHalfX - 0.06, 1.12, 0.96);
+  const lowerStopMat = mats.redSafety.clone();
+  const lowerStopBox = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.13, 0.08), lowerStopMat);
+  lowerPitStopGroup.add(lowerStopBox);
+  const lowerStopBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.04, 12), mats.machinedSteel);
+  lowerStopBtn.rotation.z = Math.PI / 2;
+  lowerStopBtn.position.set(-0.045, 0.01, 0);
+  lowerPitStopGroup.add(lowerStopBtn);
+  root.add(lowerPitStopGroup);
+
+  const cageLightGroup = new THREE.Group();
+  cageLightGroup.name = 'PitCageWorkLight';
+  cageLightGroup.position.set(hwHalfX - 0.14, 1.65, 0.18);
+  const lightBulb = new THREE.Mesh(
+    new THREE.SphereGeometry(0.055, 10, 10),
+    new THREE.MeshBasicMaterial({ color: 0xfff3c4 })
+  );
+  cageLightGroup.add(lightBulb);
+  const lightCage = new THREE.Mesh(
+    new THREE.TorusGeometry(0.075, 0.006, 6, 12),
+    mats.galvanizedSteel
+  );
+  lightCage.rotation.y = Math.PI / 2;
+  cageLightGroup.add(lightCage);
+  const lightCageCross = new THREE.Mesh(
+    new THREE.TorusGeometry(0.075, 0.006, 6, 12),
+    mats.galvanizedSteel
+  );
+  cageLightGroup.add(lightCageCross);
+  root.add(cageLightGroup);
+
+  const sumpGroup = new THREE.Group();
+  sumpGroup.name = 'PitSumpPump';
+  sumpGroup.position.set(-hwHalfX + 0.34, 0, 0.72);
+  const sumpBasin = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.04, 16), mats.darkSteel);
+  sumpBasin.position.y = 0.02;
+  sumpGroup.add(sumpBasin);
+  const pumpMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.085, 0.28, 14), mats.otisGreenDark);
+  pumpMotor.position.y = 0.18;
+  sumpGroup.add(pumpMotor);
+  const dischargePipe = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.95, 8), mats.galvanizedSteel);
+  dischargePipe.position.set(0.11, 0.48, 0);
+  sumpGroup.add(dischargePipe);
+  root.add(sumpGroup);
+
   return {
     root,
     compSheavePos: new THREE.Vector3(0.32, 0.62, -0.48),
@@ -227,10 +290,12 @@ export function buildPitEquipment(mats, { elev }) {
       cwtBuffer.plungerGroup.position.y = cwtBuffer.basePlungerY - cwtCompM;
       cwtBuffer.swMat.emissive.setHex(saf && saf.cwtBufferSwitchTripped ? 0xef4444 : 0x000000);
 
-      // Articulated Pit Stop Switch plunger & alert glow
+      // Articulated Pit Stop Switch (upper & lower) plunger & alert glow
       const pitOpen = Boolean(saf && saf.pitStopOpen);
       pitStopActuator.position.x = pitOpen ? -0.06 : -0.042;
       pitStopBoxMat.emissive.setHex(pitOpen ? 0xef4444 : 0x000000);
+      lowerStopBtn.position.x = pitOpen ? -0.06 : -0.042;
+      lowerStopMat.emissive.setHex(pitOpen ? 0xef4444 : 0x000000);
     },
   };
 }

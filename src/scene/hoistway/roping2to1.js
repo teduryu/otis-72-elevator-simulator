@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { MACHINE_72_SPEC, CAR_LANDING_SPEC, POWER_CONTROL_SPEC } from '../../specs/index.js';
+import { createHelicalSpringGeometry } from '../machineRoom/materials.js';
 
 function createWireRopeTexture() {
   const canvas = document.createElement('canvas');
@@ -59,8 +60,8 @@ function orientSegment(mesh, a, b) {
 
 /**
  * High-detail 2:1 Double-Wrap Hoist Roping (6 x φ1/2 in ropes at 5/8 in pitch),
- * UV-scrolling wire-rope lay texture, overhead spring-shackle dead-end hitches,
- * pit compensating ropes, and 2-inch perforated steel selector tape.
+ * UV-scrolling wire-rope lay texture, overhead helical spring-shackle dead-end hitches + wedge sockets,
+ * 2:1 sheave rope guards, smooth arc-wrap segments, pit compensating ropes, and 2-inch selector tape.
  */
 export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWorldPos, secRadius, compSheavePos, compRadius }) {
   const root = new THREE.Group();
@@ -86,18 +87,69 @@ export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWor
   const carHitchZ = 0.24;
   const cwtHitchZ = -1.16;
 
-  // Render overhead dead-end hitch plates + 6 spring shackles each
+  // F-22: Overhead dead-end hitch plates + helical shackle springs + tapered wedge sockets
+  const hitchSpringGeo = createHelicalSpringGeometry(0.022, 0.004, 0.14, 6);
+  const wedgeSocketGeo = new THREE.CylinderGeometry(0.011, 0.021, 0.075, 6);
+  const hitchesGroup = new THREE.Group();
+  hitchesGroup.name = 'DeadEndHitchSpringsAndSockets';
   for (const [hx, hz] of [[0.0, carHitchZ], [0.0, cwtHitchZ]]) {
     const plate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.05, 0.14), mats.darkSteel);
     plate.position.set(hx, hitchY + 0.04, hz);
-    root.add(plate);
+    hitchesGroup.add(plate);
     for (let i = 0; i < ropeCount; i += 1) {
       const rx = hx - halfSpan + i * pitch;
-      const shackle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 8), mats.brass);
-      shackle.position.set(rx, hitchY - 0.06, hz);
-      root.add(shackle);
+      const shackle = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.18, 8), mats.machinedSteel);
+      shackle.position.set(rx, hitchY - 0.07, hz);
+      hitchesGroup.add(shackle);
+
+      const spring = new THREE.Mesh(hitchSpringGeo, mats.darkSteel);
+      spring.position.set(rx, hitchY - 0.02, hz);
+      hitchesGroup.add(spring);
+
+      const socket = new THREE.Mesh(wedgeSocketGeo, mats.brass);
+      socket.position.set(rx, hitchY - 0.155, hz);
+      hitchesGroup.add(socket);
     }
   }
+  root.add(hitchesGroup);
+
+  // F-22: 2:1 Sheave Rope Guards & Smooth Arc-Wrap Segments on Drive & Secondary Sheaves
+  const guardsGroup = new THREE.Group();
+  guardsGroup.name = 'SheaveRopeGuards';
+  for (const [pos, rad, arc] of [
+    [driveWorldPos, driveRadius, Math.PI],
+    [secWorldPos, secRadius, Math.PI],
+  ]) {
+    const guardBar = new THREE.Mesh(
+      new THREE.TorusGeometry(rad + 0.028, 0.008, 6, 28, arc),
+      mats.redSafety
+    );
+    guardBar.rotation.y = Math.PI / 2;
+    guardBar.position.set(pos.x, pos.y, pos.z);
+    guardsGroup.add(guardBar);
+  }
+  root.add(guardsGroup);
+
+  const arcWrapGroup = new THREE.Group();
+  arcWrapGroup.name = 'SheaveArcWrapSegments';
+  const wrapArcGeoDrive = new THREE.TorusGeometry(driveRadius - 0.004, ropeR, 6, 24, Math.PI);
+  const wrapArcGeoSec = new THREE.TorusGeometry(secRadius - 0.004, ropeR, 6, 24, Math.PI);
+  for (let i = 0; i < ropeCount; i += 1) {
+    for (const wrap of [0, 1]) {
+      const gx = driveWorldPos.x - (5.5 * pitch) + (i * 2 + wrap) * pitch;
+      const dArc = new THREE.Mesh(wrapArcGeoDrive, ropeMat);
+      dArc.rotation.y = Math.PI / 2;
+      dArc.position.set(gx, driveWorldPos.y, driveWorldPos.z);
+      arcWrapGroup.add(dArc);
+
+      const sArc = new THREE.Mesh(wrapArcGeoSec, ropeMat);
+      sArc.rotation.y = Math.PI / 2;
+      sArc.rotation.x = Math.PI;
+      sArc.position.set(gx + secAxialOffset, secWorldPos.y, secWorldPos.z);
+      arcWrapGroup.add(sArc);
+    }
+  }
+  root.add(arcWrapGroup);
 
   // Create 6 parallel rope sets: each rope has 4 dynamic vertical/angled legs
   // (Car Dead-End -> Car Sheave, Car Sheave -> #72 Drive, #72/Sec -> CWT Sheave, CWT Sheave -> CWT Dead-End)
@@ -139,13 +191,22 @@ export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWor
   const tapeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.004, 1, tapeW), tapeMat);
   root.add(tapeMesh);
 
-  // --- Mid-Century Black Neoprene Traveling Cable (mid-hoistway junction -> car underside) ---
+  // --- F-22: Mid-Century Black Neoprene Traveling Cable (smooth catenary curve following snap.mechanics.carY) ---
   const tcMat = new THREE.MeshStandardMaterial({ color: 0x16191e, roughness: 0.78, metalness: 0.05 });
   const tcWallLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 8), tcMat);
   const tcCarLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 8), tcMat);
+  const catSegs = 20;
+  const catPts = Array.from({ length: catSegs + 1 }, () => new THREE.Vector3());
+  const tcCatGeo = new THREE.BufferGeometry().setFromPoints(catPts);
+  const tcCatenary = new THREE.Line(
+    tcCatGeo,
+    new THREE.LineBasicMaterial({ color: 0x16191e, linewidth: 2 })
+  );
+  tcCatenary.name = 'TravelingCable_Catenary';
   const tcLoop = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.018, 8, 18, Math.PI), tcMat);
+  tcLoop.name = 'TravelingCable_Loop';
   tcLoop.rotation.z = Math.PI;
-  root.add(tcWallLeg, tcCarLeg, tcLoop);
+  root.add(tcWallLeg, tcCarLeg, tcLoop, tcCatenary);
   const tcJunctionY = elev.bottomFloorY + elev.travel * 0.52;
 
   const carCrossYOffset = CAR_LANDING_SPEC.cab.interiorHeightYEst.value + 0.42;
@@ -211,7 +272,7 @@ export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWor
       tapeMesh.position.set(1.06, tapeBotY + tapeLen / 2, -0.78);
       tapeMesh.scale.set(1, tapeLen, 1);
 
-      // Traveling cable loop hangs naturally below min(car, mid-hoistway junction)
+      // Traveling cable loop hangs naturally as a catenary below min(car, mid-hoistway junction)
       const carCableY = m.carY - 0.24;
       const loopBottomY = Math.max(0.45, Math.min(carCableY, tcJunctionY) - 1.35);
       pA.set(-1.12, tcJunctionY, -0.35);
@@ -221,6 +282,19 @@ export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWor
       pB.set(-0.76, loopBottomY, -0.35);
       orientSegment(tcCarLeg, pA, pB);
       tcLoop.position.set(-0.94, loopBottomY, -0.35);
+
+      // Update catenary curve vertices in place (cosh approximation, zero GC)
+      const posAttr = tcCatGeo.attributes.position;
+      for (let i = 0; i <= catSegs; i += 1) {
+        const u = i / catSegs; // 0 (wall) -> 1 (car)
+        const s = (u - 0.5) * 2; // -1..+1
+        const x = -1.12 + u * 0.36;
+        const baseEndY = tcJunctionY * (1 - u) + carCableY * u;
+        const sag = baseEndY - loopBottomY;
+        const y = loopBottomY + sag * ((Math.cosh(s * 1.35) - 1) / (Math.cosh(1.35) - 1));
+        posAttr.setXYZ(i, x, y, -0.35);
+      }
+      posAttr.needsUpdate = true;
     },
   };
 }

@@ -148,6 +148,12 @@ export function buildCarSlingAndCab(mats, { elev }) {
       rg.add(armPivot);
       rollerArmPivots.push({ pivot: armPivot, sx, phase: syIdx === 0 ? 1 : -0.8 });
 
+      // F-22: Cast rocker arm linking mounting base to face roller wheel
+      const rockerArm = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.028, 0.085), mats.castIron);
+      rockerArm.name = 'RollerGuide6261C_RockerArm';
+      rockerArm.position.set(-sx * 0.02, 0.036, 0);
+      armPivot.add(rockerArm);
+
       // Visible return spring cylinder on face arm
       const springPost = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.08, 8), mats.brass);
       springPost.rotation.z = Math.PI / 2;
@@ -230,6 +236,24 @@ export function buildCarSlingAndCab(mats, { elev }) {
   drumMarker.position.set(-railTipX * 0.55, 0.065, 0);
   syncShaftGroup.add(drumMarker);
   fgcGroup.add(syncShaftGroup);
+
+  // F-22: FGC Lift Rod, Releasing Carrier Bracket & Independent SOS Switch Box
+  const fgcLiftRod = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.42, 8), mats.machinedSteel);
+  fgcLiftRod.name = 'FGC_LiftRod';
+  fgcLiftRod.position.set(-railTipX + 0.14, 0.18, -0.14);
+  fgcGroup.add(fgcLiftRod);
+
+  const carrierBracket = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.065, 0.09), mats.castIron);
+  carrierBracket.name = 'FGC_ReleasingCarrierBracket';
+  carrierBracket.position.set(-railTipX + 0.14, 0.36, -0.14);
+  fgcGroup.add(carrierBracket);
+
+  const sosBoxMat = mats.redSafety.clone();
+  const sosSwitchBox = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.11, 0.08), sosBoxMat);
+  sosSwitchBox.name = 'FGC_SOS_SwitchBox';
+  sosSwitchBox.position.set(-railTipX + 0.28, 0.12, -0.14);
+  fgcGroup.add(sosSwitchBox);
+
   root.add(fgcGroup);
 
   // --- 5. Mid-Century Passenger Cab Enclosure (Warm Walnut/Bronze + Cutaway Side) ---
@@ -399,10 +423,16 @@ export function buildCarSlingAndCab(mats, { elev }) {
       }
       cabBodyGroup.position.y = -padComp;
 
-      // Type B FGC mechanical actuation: sync shaft rotation, wedge clamping, spring compression & rail sparks
+      // Type B FGC mechanical actuation: sync shaft rotation, lift rod, wedge clamping, SOS switch & rail sparks
       const fgcActive = Boolean(saf && saf.fgcEngaged);
       const clampP = saf ? (saf.fgcClampProgress ?? (fgcActive ? 1 : 0)) : 0;
+      const liftP = saf ? (saf.fgcLiftRodProgress ?? 0) : 0;
+      const sosTripped = Boolean(saf && saf.sosTripped);
+      const fgcStage = saf ? (saf.fgcStage ?? 'RETRACTED') : 'RETRACTED';
       syncShaftGroup.rotation.x = saf ? (saf.fgcSyncShaftAngleRad ?? 0) : 0;
+      fgcLiftRod.position.y = 0.18 + liftP * 0.08;
+      carrierBracket.position.y = 0.36 + (fgcStage === 'RETRACTED' ? 0 : 0.03);
+      sosBoxMat.emissive.setHex(sosTripped ? 0xef4444 : 0x000000);
 
       for (let i = 0; i < fgcWedges.length; i += 1) {
         const wObj = fgcWedges[i];
