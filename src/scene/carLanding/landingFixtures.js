@@ -96,6 +96,12 @@ export function buildLandingFixtures(mats, { elev }) {
     const lockHook = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.025, 0.03), mats.brass);
     lockHook.position.x = -0.04;
     lockHookPivot.add(lockHook);
+    for (const rx of [-0.028, 0.028]) {
+      const pickRoller = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.02, 10), mats.carbonBrush);
+      pickRoller.rotation.x = Math.PI / 2;
+      pickRoller.position.set(-0.04 + rx, -0.055, -0.02);
+      lockHookPivot.add(pickRoller);
+    }
     fg.add(lockHookPivot);
 
     // φ6" SmarTork / Spirator Reel Closer on top-left of entrance header

@@ -25,7 +25,7 @@ function createFloorMarkerTexture(floorNum) {
  * Architectural Cutaway Hoistway Shaft & 10-Story Landing Portals:
  * - Concrete pit floor + yellow safety clearance perimeter
  * - Rear (-Z) and Left (-X) cutaway concrete shaft walls with 1F–10F stencil plaques
- * - 10 Landing floor slabs with brushed aluminum door sills & steel entrance frames
+ * - 10 Landing floor slabs with brushed aluminum door sills, steel entrance frames & side return walls
  * - Switchable between 'cutaway' (architectural translucent walls) and 'wireframe' (pure mechanical view)
  */
 export function buildHoistwayShaft(mats, { elev }) {
@@ -41,12 +41,11 @@ export function buildHoistwayShaft(mats, { elev }) {
   pitFloor.position.set(0, -0.12, 0);
   root.add(pitFloor);
 
-  // Pit safety perimeter stripe
   const pitStripe = new THREE.Mesh(new THREE.BoxGeometry(w, 0.01, 0.08), mats.hazardStripe);
   pitStripe.position.set(0, 0.005, d / 2 - 0.08);
   root.add(pitStripe);
 
-  // --- 2. Wireframe Hoistway Envelope (always subtle reference) ---
+  // --- 2. Wireframe Hoistway Envelope ---
   const shaftEdges = new THREE.LineSegments(
     new THREE.EdgesGeometry(new THREE.BoxGeometry(w, shaftH, d)),
     new THREE.LineBasicMaterial({ color: 0x3b4d61, transparent: true, opacity: 0.45 })
@@ -75,16 +74,24 @@ export function buildHoistwayShaft(mats, { elev }) {
 
   root.add(wallGroup);
 
-  // --- 4. 1F..10F Landing Slabs, Brushed Aluminum Sills, Entrance Frames & Floor Plaques ---
+  // --- 4. 1F..10F Landing Slabs, Brushed Aluminum Sills, Entrance Frames & Hall Return Piers ---
   const slabMat = new THREE.MeshStandardMaterial({
     color: 0x25303c,
     roughness: 0.85,
     transparent: true,
     opacity: 0.62,
   });
+  const pierMat = new THREE.MeshStandardMaterial({
+    color: 0x2d3743,
+    roughness: 0.78,
+    metalness: 0.08,
+    transparent: true,
+    opacity: 0.78,
+  });
   const doorW = CAR_LANDING_SPEC.doorOperator.clearOpeningWidth.value; // 1.067 m
   const doorH = CAR_LANDING_SPEC.doorOperator.clearOpeningHeight.value; // 2.134 m
   const jambW = 0.09;
+  const pierW = 0.34;
 
   for (let i = 0; i < elev.floorElevations.length; i += 1) {
     const y = elev.floorElevations[i];
@@ -110,15 +117,22 @@ export function buildHoistwayShaft(mats, { elev }) {
     header.position.set(0, y + doorH + 0.07, d / 2 + 0.04);
     root.add(header);
 
-    // Stenciled Floor Plaque mounted inside rear wall (-Z) & front lintel (+Z)
+    // Right-side architectural hall pier (+X) so Otis 2040/TD74 Hall Touch Stations mount flush on wall
+    const rightPier = new THREE.Mesh(new THREE.BoxGeometry(pierW, doorH + 0.32, 0.08), pierMat);
+    rightPier.position.set(doorW / 2 + jambW + pierW / 2 - 0.01, y + (doorH + 0.32) / 2, d / 2 + 0.04);
+    root.add(rightPier);
+
+    // Stenciled Floor Plaque inside rear wall (-Z) and on front lintel (2F–10F; 1F hosts the brass Rotodial)
     const plaqueMat = new THREE.MeshBasicMaterial({ map: createFloorMarkerTexture(floorNum) });
     const rearPlaque = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.21), plaqueMat);
     rearPlaque.position.set(-w / 2 + 0.38, y + 1.5, -d / 2 + 0.02);
     wallGroup.add(rearPlaque);
 
-    const lintelPlaque = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.14), plaqueMat);
-    lintelPlaque.position.set(0, y + doorH + 0.07, d / 2 + 0.105);
-    root.add(lintelPlaque);
+    if (floorNum > 1) {
+      const lintelPlaque = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.14), plaqueMat);
+      lintelPlaque.position.set(0, y + doorH + 0.07, d / 2 + 0.105);
+      root.add(lintelPlaque);
+    }
   }
 
   return {

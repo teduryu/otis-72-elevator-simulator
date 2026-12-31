@@ -142,7 +142,7 @@ export class TractionMechanics {
 
   getCounterweightY() {
     const offset = this.carY - this.elevations.bottomFloorY;
-    return this.elevations.topFloorY - offset;
+    return this.elevations.topFloorY + 1.2 - offset;
   }
 
   getState() {

@@ -30,7 +30,8 @@ export class VerticalSliceScene {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0c1015);
 
-    this.camera = new THREE.PerspectiveCamera(45, container.clientWidth / container.clientHeight, 0.05, 250);
+    const initAspect = container.clientWidth / Math.max(1, container.clientHeight);
+    this.camera = new THREE.PerspectiveCamera(initAspect < 1 ? 58 : 45, initAspect, 0.05, 250);
     this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
     this._applyPixelRatio();
     this.renderer.setSize(container.clientWidth, container.clientHeight);
@@ -98,7 +99,8 @@ export class VerticalSliceScene {
 
   _applyPixelRatio() {
     const nativeDpr = window.devicePixelRatio || 1;
-    let target = Math.min(nativeDpr, 1.75);
+    const isMobile = window.innerWidth <= 900;
+    let target = Math.min(nativeDpr, isMobile ? 1.5 : 1.75);
     if (this.dprMode === 'high') target = Math.min(nativeDpr, 2.0);
     if (this.dprMode === 'eco') target = 1.0;
     this.renderer.setPixelRatio(target);
@@ -242,9 +244,12 @@ export class VerticalSliceScene {
 
   _onResize() {
     const w = this.container.clientWidth;
-    const h = this.container.clientHeight;
-    this.camera.aspect = w / h;
+    const h = Math.max(1, this.container.clientHeight);
+    const aspect = w / h;
+    this.camera.fov = aspect < 1 ? 58 : 45;
+    this.camera.aspect = aspect;
     this.camera.updateProjectionMatrix();
+    this._applyPixelRatio();
     this.renderer.setSize(w, h);
   }
 }
