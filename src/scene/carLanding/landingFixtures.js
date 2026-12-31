@@ -179,6 +179,64 @@ export function buildLandingFixtures(mats, { elev }) {
       fg.add(glassTube);
     }
 
+    // F-24: Grooved Landing Sill, 6178A Flat Track, 3-1/4 in Rollers, Upthrust/Gibs, 3-Side Frame, Astragal & Drop Keyhole
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(openW + 0.16, 0.032, 0.12), mats.machinedSteel);
+    sill.name = `LandingSill_Grooved_${floorNum}`;
+    sill.position.set(0, 0.01, doorZ + 0.01);
+    fg.add(sill);
+
+    const flatTrack = new THREE.Mesh(new THREE.BoxGeometry(openW * 1.9, 0.048, 0.028), mats.darkSteel);
+    flatTrack.name = `LandingFlatTrack_6178A_${floorNum}`;
+    flatTrack.position.set(0, openH + 0.12, doorZ - 0.02);
+    fg.add(flatTrack);
+
+    const frameGroup = new THREE.Group();
+    frameGroup.name = `LandingFrame_3Side_${floorNum}`;
+    for (const fx of [-openW / 2 - 0.045, openW / 2 + 0.045]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.08, openH + 0.08, 0.14), mats.darkSteel);
+      jamb.position.set(fx, openH / 2 + 0.02, doorZ + 0.01);
+      frameGroup.add(jamb);
+    }
+    const header = new THREE.Mesh(new THREE.BoxGeometry(openW + 0.17, 0.09, 0.14), mats.darkSteel);
+    header.position.set(0, openH + 0.05, doorZ + 0.01);
+    frameGroup.add(header);
+    fg.add(frameGroup);
+
+    const astragal = new THREE.Mesh(new THREE.BoxGeometry(0.016, openH, 0.048), mats.carbonBrush);
+    astragal.position.set(-0.004, openH / 2, doorZ);
+    fg.add(astragal);
+
+    const keyhole = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.014, 10), mats.brass);
+    keyhole.name = `LandingDropKeyhole_${floorNum}`;
+    keyhole.rotation.x = Math.PI / 2;
+    keyhole.position.set(0.16, openH - 0.14, doorZ + 0.028);
+    fg.add(keyhole);
+
+    // F-25: 1F Fire Recall Phase I Switch & Jewel Indicator, 2F-10F Hall Position Indicators (HPI)
+    if (floorNum === 1) {
+      const fireBox = new THREE.Group();
+      fireBox.name = 'FireRecall_Phase1_Switch';
+      const fPlate = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.16, 0.022), mats.redSafety);
+      fPlate.position.set(hallX, 1.48, doorZ + 0.062);
+      fireBox.add(fPlate);
+      const fJewel = new THREE.Mesh(
+        new THREE.SphereGeometry(0.014, 10, 10),
+        new THREE.MeshStandardMaterial({ color: 0x7f1d1d, emissive: 0x000000, roughness: 0.25 })
+      );
+      fJewel.position.set(hallX, 1.525, doorZ + 0.075);
+      fireBox.add(fJewel);
+      const fKey = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.018, 10), mats.machinedSteel);
+      fKey.rotation.x = Math.PI / 2;
+      fKey.position.set(hallX, 1.445, doorZ + 0.076);
+      fireBox.add(fKey);
+      fg.add(fireBox);
+    } else {
+      const hpi = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.1, 0.03), mats.brass);
+      hpi.name = `HallPositionIndicator_${floorNum}F`;
+      hpi.position.set(0, openH + 0.24, doorZ + 0.065);
+      fg.add(hpi);
+    }
+
     root.add(fg);
     floorAssemblies.push({
       floorNum,

@@ -315,6 +315,99 @@ export function buildCarSlingAndCab(mats, { elev }) {
   ceiling.position.y = h + 0.025;
   cabBodyGroup.add(ceiling);
 
+  // --- F-23: Car Safety Equipment (1,220 mm Toe Guard, Crosshead Plate, Exit Hatch, Railing/Work Light/GFCI) & Interior Details ---
+  const toeGuardH = 1.22; // ASME A17.1 1,220 mm (48 in) toe guard apron
+  const toeGuard = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.12, toeGuardH, 0.018), mats.darkSteel);
+  toeGuard.name = 'ToeGuard_1220mm';
+  toeGuard.position.set(0, -toeGuardH / 2 - 0.04, d / 2 + 0.05);
+  root.add(toeGuard);
+
+  const crossheadPlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.012), mats.brass);
+  crossheadPlate.name = 'CrossheadDataPlate';
+  crossheadPlate.position.set(0, h + 0.56, 0.16);
+  root.add(crossheadPlate);
+
+  const exitHatch = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.04, 0.42), mats.galvanizedSteel || mats.darkSteel);
+  exitHatch.name = 'EmergencyExitHatch';
+  exitHatch.position.set(0.32, h + 0.06, -0.24);
+  cabBodyGroup.add(exitHatch);
+
+  const railingGroup = new THREE.Group();
+  railingGroup.name = 'CarTopSafetyRailing';
+  const railH = 1.07;
+  for (const [rx, rz, rw, rd] of [
+    [0, -d / 2 + 0.05, w - 0.1, 0.025],
+    [-w / 2 + 0.05, 0, 0.025, d - 0.1],
+    [w / 2 - 0.05, 0, 0.025, d - 0.1],
+  ]) {
+    const topBar = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.028, rd), mats.hazardStripe);
+    topBar.position.set(rx, h + railH, rz);
+    railingGroup.add(topBar);
+    const midBar = new THREE.Mesh(new THREE.BoxGeometry(rw, 0.022, rd), mats.darkSteel);
+    midBar.position.set(rx, h + railH * 0.52, rz);
+    railingGroup.add(midBar);
+  }
+  root.add(railingGroup);
+
+  const workLight = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.045, 0.045, 0.12, 10),
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, emissive: 0xf59e0b, emissiveIntensity: 0.4, roughness: 0.25 })
+  );
+  workLight.name = 'CarTopWorkLight';
+  workLight.position.set(-0.42, h + 0.42, 0.26);
+  root.add(workLight);
+
+  const gfciOutlet = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.11, 0.045), mats.galvanizedSteel || mats.darkSteel);
+  gfciOutlet.name = 'CarTopGFCI_Outlet';
+  gfciOutlet.position.set(-0.78, h + 0.24, 0.42);
+  root.add(gfciOutlet);
+
+  // Cab Interior Details: kickplates, wall seams, ceiling grid, vent fan, capacity plate & cert frame
+  const kickRear = new THREE.Mesh(new THREE.BoxGeometry(w - 0.06, 0.16, 0.014), stainlessMat);
+  kickRear.name = 'CabKickplates';
+  kickRear.position.set(0, 0.09, -d / 2 + 0.028);
+  cabBodyGroup.add(kickRear);
+  const kickLeft = new THREE.Mesh(new THREE.BoxGeometry(0.014, 0.16, d - 0.06), stainlessMat);
+  kickLeft.position.set(-w / 2 + 0.028, 0.09, 0);
+  cabBodyGroup.add(kickLeft);
+
+  const seamGroup = new THREE.Group();
+  seamGroup.name = 'CabWallSeams';
+  for (const sx of [-0.55, 0, 0.55]) {
+    const seam = new THREE.Mesh(new THREE.BoxGeometry(0.012, h - 0.2, 0.008), mats.brass);
+    seam.position.set(sx, h / 2 + 0.05, -d / 2 + 0.026);
+    seamGroup.add(seam);
+  }
+  cabBodyGroup.add(seamGroup);
+
+  const ceilingGrid = new THREE.Mesh(
+    new THREE.BoxGeometry(w - 0.28, 0.02, d - 0.28),
+    new THREE.MeshStandardMaterial({ color: 0xfff8e7, emissive: 0xffe4b5, emissiveIntensity: 0.45, roughness: 0.35 })
+  );
+  ceilingGrid.name = 'CabCeilingGrid';
+  ceilingGrid.position.set(0, h - 0.015, 0);
+  cabBodyGroup.add(ceilingGrid);
+
+  const ventFan = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.04, 16), mats.darkSteel);
+  ventFan.name = 'CabVentFan';
+  ventFan.position.set(-0.35, h + 0.05, -0.2);
+  cabBodyGroup.add(ventFan);
+
+  const capPlate = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.09, 0.01), mats.brass);
+  capPlate.name = 'CabCapacityPlate';
+  capPlate.position.set(-0.45, 1.56, -d / 2 + 0.03);
+  cabBodyGroup.add(capPlate);
+
+  const certFrame = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.012), mats.brass);
+  certFrame.name = 'CabInspectionCertFrame';
+  certFrame.position.set(-w / 2 + 0.03, 1.48, -0.25);
+  cabBodyGroup.add(certFrame);
+
+  const cabWarmLight = new THREE.PointLight(0xffebd2, 5.5, 4.8);
+  cabWarmLight.name = 'CabInteriorWarmLight';
+  cabWarmLight.position.set(0, h - 0.18, 0);
+  cabBodyGroup.add(cabWarmLight);
+
   // --- 6. In-Cab Otis 2040/TD74 Electronic Touch COP & IEE Projectional Floor Indicator ---
   const copPanel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.96, 0.025), mats.brass);
   copPanel.position.set(doorW / 2 + returnW * 0.5, 1.32, d / 2 - 0.055);
@@ -343,6 +436,47 @@ export function buildCarSlingAndCab(mats, { elev }) {
     cabBodyGroup.add(btn);
     copButtonMats.set(f, btnMat);
   }
+
+  // F-25: COP Auxiliary Controls (Door Open/Close, E-Stop, Alarm, Phone, Key Switches)
+  const copBaseX = doorW / 2 + returnW * 0.5;
+  const copOpenBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.016, 12), mats.machinedSteel);
+  copOpenBtn.name = 'COP_DoorOpenBtn';
+  copOpenBtn.rotation.x = Math.PI / 2;
+  copOpenBtn.position.set(copBaseX - 0.045, 0.91, d / 2 - 0.07);
+  cabBodyGroup.add(copOpenBtn);
+
+  const copCloseBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.016, 12), mats.machinedSteel);
+  copCloseBtn.name = 'COP_DoorCloseBtn';
+  copCloseBtn.rotation.x = Math.PI / 2;
+  copCloseBtn.position.set(copBaseX + 0.045, 0.91, d / 2 - 0.07);
+  cabBodyGroup.add(copCloseBtn);
+
+  const copEStopBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.022, 12), mats.redSafety);
+  copEStopBtn.name = 'COP_EStopBtn';
+  copEStopBtn.rotation.x = Math.PI / 2;
+  copEStopBtn.position.set(copBaseX - 0.045, 1.69, d / 2 - 0.072);
+  cabBodyGroup.add(copEStopBtn);
+
+  const copAlarmBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.016, 12), mats.brass);
+  copAlarmBtn.name = 'COP_AlarmBtn';
+  copAlarmBtn.rotation.x = Math.PI / 2;
+  copAlarmBtn.position.set(copBaseX + 0.045, 1.69, d / 2 - 0.07);
+  cabBodyGroup.add(copAlarmBtn);
+
+  const copPhoneBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.018), mats.darkSteel);
+  copPhoneBox.name = 'COP_PhoneBox';
+  copPhoneBox.position.set(copBaseX, 0.8, d / 2 - 0.068);
+  cabBodyGroup.add(copPhoneBox);
+
+  const copKeyGroup = new THREE.Group();
+  copKeyGroup.name = 'COP_KeySwitchGroup';
+  for (const kx of [-0.045, 0, 0.045]) {
+    const kCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.018, 10), mats.machinedSteel);
+    kCyl.rotation.x = Math.PI / 2;
+    kCyl.position.set(copBaseX + kx, 1.77, d / 2 - 0.068);
+    copKeyGroup.add(kCyl);
+  }
+  cabBodyGroup.add(copKeyGroup);
 
   const iee = createIeeDisplayCanvas();
   drawIeeDisplay(iee, 1, 0);

@@ -263,6 +263,55 @@ export function createMachineRoomMaterials() {
 /**
  * Generates a helical coil spring geometry along the Y axis.
  */
+function createIndustrialBumpAndRoughnessMaps() {
+  const size = 128;
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rctx = roughCanvas.getContext('2d');
+  let seed = 1972;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  for (let y = 0; y < size; y += 2) {
+    for (let x = 0; x < size; x += 2) {
+      const b = Math.floor(110 + rand() * 36);
+      const r = Math.floor(140 + rand() * 55);
+      bctx.fillStyle = `rgb(${b},${b},${b})`;
+      bctx.fillRect(x, y, 2, 2);
+      rctx.fillStyle = `rgb(${r},${r},${r})`;
+      rctx.fillRect(x, y, 2, 2);
+    }
+  }
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  bumpMap.wrapS = THREE.RepeatWrapping;
+  bumpMap.wrapT = THREE.RepeatWrapping;
+  bumpMap.repeat.set(3, 3);
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(3, 3);
+  return { bumpMap, roughnessMap };
+}
+
+export function attachIndustrialPbrMaps(mats) {
+  const { bumpMap, roughnessMap } = createIndustrialBumpAndRoughnessMaps();
+  for (const key of ['castIron', 'otisGreen', 'otisGreenDark', 'darkSteel']) {
+    if (mats[key]) {
+      mats[key].bumpMap = bumpMap;
+      mats[key].bumpScale = key === 'castIron' ? 0.008 : 0.003;
+      mats[key].roughnessMap = roughnessMap;
+      mats[key].needsUpdate = true;
+    }
+  }
+  return mats;
+}
+
 export function createHelicalSpringGeometry(outerRadius, wireRadius, length, turns = 7) {
   const meanR = Math.max(0.005, outerRadius - wireRadius);
   const points = [];
