@@ -244,9 +244,9 @@ export function buildLandingFixtures(mats, { elev }) {
         const hookLift = isActiveFloor ? (dState.lockHookLiftRatio ?? (!dState.interlockClosed ? 1 : 0)) : 0;
         fa.lockHookPivot.rotation.z = hookLift * 0.48;
 
-        // φ6" Spirator closer reel winds/unwinds steel cable proportionally to landing door travel
-        fa.spiratorGroup.rotation.z = offset / spiratorR;
-        const cableLen = Math.max(0.06, 0.44 - offset * 0.65);
+        // φ6" Spirator closer reel unspools cable against torsion spring as landing door opens
+        fa.spiratorGroup.rotation.z = -offset / spiratorR;
+        const cableLen = Math.max(0.12, 0.94 + offset);
         fa.spiratorCable.scale.x = cableLen;
         fa.spiratorCable.position.x = -openW / 2 - 0.14 + cableLen / 2;
 

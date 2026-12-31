@@ -212,8 +212,9 @@ export function buildController69UA(mats, { mrY }) {
         const on = Boolean(relays[key]);
         const c = contactors[key];
 
-        // Trigger DC blowout arc on dropout; trigger mechanical bounce on pick
-        if (prevState[key] && !on) {
+        // Trigger DC blowout arc on inductive power contactor dropout (dry pilot contacts do not arc)
+        const isPowerContactor = key !== 'SUICIDE' && key !== 'SF' && key !== 'DL' && key !== 'OL';
+        if (prevState[key] && !on && isPowerContactor) {
           arcTimers[key] = 0.14;
         } else if (!prevState[key] && on) {
           bounceTimers[key] = 0.055;

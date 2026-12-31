@@ -144,6 +144,7 @@ export class TractionMechanics {
       this.govJawClamped = Boolean(govJawClamped);
       this.governorRopeV = 0;
       this.compSheaveFloatM += (0 - this.compSheaveFloatM) * Math.min(1, dt * 6.0);
+      this.flyballAngleRad += (0.08 - this.flyballAngleRad) * Math.min(1, dt * 8);
       return;
     }
 
@@ -154,6 +155,7 @@ export class TractionMechanics {
         this.govJawClamped = Boolean(govJawClamped);
         this.governorRopeV = 0;
         this.compSheaveFloatM += (0 - this.compSheaveFloatM) * Math.min(1, dt * 6.0);
+        this.flyballAngleRad += (0.08 - this.flyballAngleRad) * Math.min(1, dt * 8);
         return;
       }
       const brakeSign = driveOmega !== 0 ? -Math.sign(driveOmega) : -Math.sign(netTorque);

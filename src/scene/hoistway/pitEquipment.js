@@ -152,7 +152,7 @@ export function buildPitEquipment(mats, { elev }) {
   root.add(govPitGroup);
 
   // Moving 3/8" Hoistway Governor Ropes (synced to governorRopeTravelM)
-  const govRopeH = elev.machineRoomFloorY + 0.62 - govPitY;
+  const govRopeH = elev.machineRoomFloorY - 0.10 - govPitY;
   const govRopeGeo = new THREE.CylinderGeometry(0.0048, 0.0048, govRopeH, 6);
   const govTexRet = createPitGovRopeTexture();
   const govTexCar = createPitGovRopeTexture();

@@ -407,7 +407,7 @@ export function buildCarSlingAndCab(mats, { elev }) {
       for (let i = 0; i < fgcWedges.length; i += 1) {
         const wObj = fgcWedges[i];
         wObj.mesh.position.y = -0.04 + clampP * 0.065;
-        wObj.mesh.position.z = wObj.sz * (0.055 - clampP * 0.028);
+        wObj.mesh.position.z = wObj.sz * (0.055 - clampP * 0.023);
       }
       for (let i = 0; i < fgcSprings.length; i += 1) {
         fgcSprings[i].scale.y = 1 - clampP * 0.22;

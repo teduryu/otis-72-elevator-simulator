@@ -133,6 +133,8 @@ export class ElevatorSimulation {
     this.controller.setRelaysIdle(false);
     this.controller.phase = 'IDLE';
     this.controller.targetFloor = null;
+    this.controller.arrivalLanternFloor = null;
+    this.controller.arrivalLanternDir = 0;
     // If car was compressed into pit buffer, lift cleanly back to 1F sill
     if (this.mechanics.carY < this.selector.bottomFloorY - 0.1) {
       this.mechanics.carY = this.selector.bottomFloorY;
