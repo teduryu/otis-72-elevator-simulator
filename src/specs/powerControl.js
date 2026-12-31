@@ -20,6 +20,7 @@ export const POWER_CONTROL_SPEC = Object.freeze({
     fieldControlCurrent: spec(2.8, 'A', 'verified', 'Elevator World Apr 2007 (~2–3 A DC reverses/controls ~40 HP hoist motor)', '2–3 A DC'),
     overloadTripCurrent: spec(270, 'A', 'estimated', '2.0x 135 A nameplate armature current thermal overload pickup threshold'),
     overloadThermalLimitI2t: spec(18000, 'A^2*s', 'estimated', 'Bimetal thermal overload relay I^2*t latch integral above pickup threshold'),
+    fireRecallFloor: spec(1, 'floor', 'verified', 'ASME A17.1 2.27.3 designated recall level (1F lobby)'),
     cabinetWidthEst: spec(1.2, 'm', 'estimated', 'Standard open-frame steel relay panel width'),
     cabinetHeightEst: spec(2.1, 'm', 'estimated', 'Standard open-frame steel relay panel height'),
     cabinetDepthEst: spec(0.55, 'm', 'estimated', 'Standard open-frame steel relay panel depth'),
@@ -69,6 +70,7 @@ export const POWER_CONTROL_SPEC = Object.freeze({
     fieldSpeedHumpGain: spec(0.055, 'ratio', 'estimated', 'Magnetic saturation / series-field transient speed-hump during acceleration'),
     residualPositiveFeedbackGain: spec(1.35, 'ratio', 'estimated', 'Series-field positive feedback gain allowing self-excitation if suicide opens'),
     softStopVoltageRatio: spec(0.08, 'ratio', 'estimated', '69UA soft-stop series resistance step voltage ratio prior to brake drop'),
+    mgIdleShutdownSec: spec(45.0, 's', 'estimated', 'MG set automatic no-load idle shutdown delay before coasting to OFF'),
     // Saturation & control limits
     levelingFieldCurrent: spec(0.1, 'A', 'verified', 'Elevator World Apr 2007 Fig. 6 (~10 V armature at leveling speed)'),
     levelingArmatureVoltage: spec(10, 'V', 'verified', 'Elevator World Apr 2007 Fig. 6 (~10 V at 0.1 A field)'),

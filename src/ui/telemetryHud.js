@@ -302,6 +302,22 @@ export class TelemetryHud {
     bindHold(insUpBtn, 1);
     bindHold(insDownBtn, -1);
 
+    const bindClick = (id, fn) => {
+      const el = document.getElementById(id);
+      if (el) el.addEventListener('click', fn);
+    };
+    bindClick('btn-mode-normal', () => this.sim.setServiceMode('NORMAL'));
+    bindClick('btn-mode-indep', () => this.sim.setServiceMode('INDEPENDENT'));
+    bindClick('btn-mode-fire1', () => this.sim.setServiceMode('FIRE_PHASE_1'));
+    bindClick('btn-mode-fire2', () => this.sim.setServiceMode('FIRE_PHASE_2'));
+    bindClick('btn-fault-suicide', () => this.sim.setSuicideCircuitOpen(!this.sim.suicideCircuitOpen));
+    bindClick('btn-fault-1ls', () => this.sim.setLimits1LS2LSFault(!this.sim.safety.limits1LS2LSFault));
+    bindClick('btn-fault-dropkey', () => this.sim.setLandingDoorLock(4, !this.sim.door.landingLocks[3]));
+    bindClick('btn-fault-tape', () => this.sim.setSelectorTapeBroken(!this.sim.selector.tapeBroken));
+    bindClick('btn-fault-ol', () => this.sim.triggerOverloadFault());
+    bindClick('btn-fgc-recover', () => this.sim.startAuthenticFgcRecovery());
+    bindClick('btn-gov-reset', () => this.sim.resetGovernorManual());
+
     const resetBtn = document.getElementById('btn-safety-reset');
     if (resetBtn) {
       resetBtn.addEventListener('click', () => {

@@ -6,7 +6,7 @@
 
 * **目標**: 1945–1979 年代 Otis #72 ギアレス巻上機設備（500 fpm / 3,500 lb / 2:1 ダブルラップ / Ward-Leonard MG / 69UA / 6850BJ / Type F / Type B FGC / 6970A / 6940A / 2040・TD74）を、物理・電気・安全回路・3D機構・空間音響・実機運転モードの細部まで破綻なく再現する。
 
-* **進捗サマリー**: **25 / 29 完了**（全 5 フェーズ・全 8 PR）
+* **進捗サマリー**: **29 / 29 完了**（全 5 フェーズ・全 8 PR）
 
 ## 1. 実装ミス・漏れを防ぐ 5 つの運用ガードレール
 
@@ -36,7 +36,7 @@
 | **PR-C2** | `[x]` DONE | トラクションスリップ & 6970A/6940A ドア力学 | `machine72.js`, `mechanics.js`, `door6970.js`, `carLanding.js`, `carSlingAndCab.js` | `F-17`〜`F-20` | +6 本 | PR-A1 | 
 | **PR-D1** | `[x]` DONE | 機械室 & 昇降路・ピット 3D 機構ディテール | `scene/machineRoom/*`, `scene/hoistway/*`, `carSlingAndCab.js` | `F-21`, `F-22` | +4 本 | PR-A2 | 
 | **PR-D2** | `[x]` DONE | かご・ドア・乗場意匠 & ライティング・PBR | `scene/carLanding/*`, `verticalSliceScene.js`, `materials.js` | `F-23`〜`F-25` | +4 本 | PR-C2 | 
-| **PR-E1** | `[ ]` TODO | 消防・独立・MG 自動停止・故障注入 & 実機復旧 | `elevatorSim.js`, `controller69UA.js`, `safetySystem.js`, `ui/*` | `F-26`〜`F-29` | +6 本 | PR-C1, C2, D2 | 
+| **PR-E1** | `[x]` DONE | 消防・独立・MG 自動停止・故障注入 & 実機復旧 | `elevatorSim.js`, `controller69UA.js`, `safetySystem.js`, `ui/*` | `F-26`〜`F-29` | +6 本 | PR-C1, C2, D2 | 
 
 ## 3. 全 29 項目 Fidelity 台帳（`F-01`〜`F-29`）
 
@@ -89,10 +89,10 @@
 
 | 状態 | ID | PR | 重要度 | 領域 | 項目名 | 対象ファイル | 現在の簡略化と実物再現要件 | 
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
-| `[ ]` | **F-26** | PR-E1 | High | Ops / Sim | 消防運転（Phase I/II）・独立運転・MG 自動停止 | `elevatorSim.js`, `controller69UA.js`, `wardLeonard.js`, `telemetryHud.js` | ASME A17.1 2.27.3 準拠の Phase I（1F 呼び戻し）＆ Phase II（かご内手動運転）、独立運転（乗場呼び無視）、無負荷待機後の MG 自動停止＆次呼び時 Y-Δ 再始動を実装。 | 
-| `[ ]` | **F-27** | PR-E1 | High | Ops / Sim | 実機準拠の故障注入（Fault Injection）サンドボックス | `elevatorSim.js`, `safetySystem.js`, `wardLeonard.js`, `telemetryHud.js` | スーサイド断線暴走、1LS/2LS 不作動、任意階の Drop/Lunar Key 非常解錠（DL 開放）、6850BJ テープ破断（TS 開放）、OL サーマル遮断を UI から注入・検証可能にする。 | 
-| `[ ]` | **F-28** | PR-E1 | Medium | Ops / Sim | 実機準拠の FGC・調速機復旧手順モード | `elevatorSim.js`, `safetySystem.js`, `telemetryHud.js` | ワンクリック即リセットとは別に「点検モードで微速上昇してウェッジを解放→機械室ガバナー手動リセット」という実機復旧シーケンスを実装。 | 
-| `[ ]` | **F-29** | PR-E1 | Medium | UX / 3D | 新規 3D 機器の直接レイキャスト操作連携 | `interactionDispatcher.js`, `telemetryHud.js`, `scene/*` | COP 開/閉・E-Stop・キースイッチ、1F Fire Recall、主幹断路器、手動ブレーキ解放レバー、ガバナー手動リセット、下部ピットストップを 3D クリック操作へ統合。 | 
+| `[x]` | **F-26** | PR-E1 | High | Ops / Sim | 消防運転（Phase I/II）・独立運転・MG 自動停止 | `elevatorSim.js`, `controller69UA.js`, `wardLeonard.js`, `telemetryHud.js` | ASME A17.1 2.27.3 準拠の Phase I（1F 呼び戻し）＆ Phase II（かご内手動運転）、独立運転（乗場呼び無視）、無負荷待機後の MG 自動停止＆次呼び時 Y-Δ 再始動を実装。 | 
+| `[x]` | **F-27** | PR-E1 | High | Ops / Sim | 実機準拠の故障注入（Fault Injection）サンドボックス | `elevatorSim.js`, `safetySystem.js`, `wardLeonard.js`, `telemetryHud.js` | スーサイド断線暴走、1LS/2LS 不作動、任意階の Drop/Lunar Key 非常解錠（DL 開放）、6850BJ テープ破断（TS 開放）、OL サーマル遮断を UI から注入・検証可能にする。 | 
+| `[x]` | **F-28** | PR-E1 | Medium | Ops / Sim | 実機準拠の FGC・調速機復旧手順モード | `elevatorSim.js`, `safetySystem.js`, `telemetryHud.js` | ワンクリック即リセットとは別に「点検モードで微速上昇してウェッジを解放→機械室ガバナー手動リセット」という実機復旧シーケンスを実装。 | 
+| `[x]` | **F-29** | PR-E1 | Medium | UX / 3D | 新規 3D 機器の直接レイキャスト操作連携 | `interactionDispatcher.js`, `telemetryHud.js`, `scene/*` | COP 開/閉・E-Stop・キースイッチ、1F Fire Recall、主幹断路器、手動ブレーキ解放レバー、ガバナー手動リセット、下部ピットストップを 3D クリック操作へ統合。 | 
 
 ## 4. 各 PR のテスト計画と受け入れ基準（DoD）
 

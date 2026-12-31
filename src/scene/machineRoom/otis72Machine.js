@@ -336,6 +336,7 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
   // F-21: Manual Brake Release Lever & Brake Switch (BS) Housing
   const manualBrakePivot = new THREE.Group();
   manualBrakePivot.name = 'ManualBrakeReleaseLever';
+  manualBrakePivot.userData = { interactiveType: 'manualBrakeRelease' };
   manualBrakePivot.position.set(0, brakeR + 0.19, 0.34);
   const leverBar = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.32, 0.028), mats.darkSteel);
   leverBar.position.set(0, 0.14, 0.04);

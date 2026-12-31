@@ -22,6 +22,8 @@ export class ElevatorSimulation {
     this.mechanics = new TractionMechanics();
     this.safety = new SafetySystem();
     this.suicideCircuitOpen = false; // PR-C1 / F-15 hook ready for PR-E1 fault injection
+    this.mainDisconnectOpen = false; // F-29: machine room main disconnect switch
+    this.manualBrakeReleased = false; // F-29: #72 manual brake release lever
 
     this.selector.update(this.mechanics.carY, this.mechanics.carV);
     this.controller.syncAuxiliaryRelays({
@@ -104,6 +106,43 @@ export class ElevatorSimulation {
     this.door.setLandingDoorManualOpen(floor, openRatio, heldOpen);
   }
 
+  // --- PR-E1 (F-26 / F-27 / F-28 / F-29): Service Modes, Fault Injection & Authentic Recovery ---
+
+  setServiceMode(mode) {
+    this.controller.setServiceMode(mode);
+  }
+
+  setLimits1LS2LSFault(fault) {
+    this.safety.limits1LS2LSFault = Boolean(fault);
+  }
+
+  triggerOverloadFault() {
+    this.controller.triggerThermalOverloadFault();
+  }
+
+  setMainDisconnectOpen(open) {
+    this.mainDisconnectOpen = Boolean(open);
+  }
+
+  setManualBrakeReleased(released) {
+    this.manualBrakeReleased = Boolean(released);
+  }
+
+  startAuthenticFgcRecovery() {
+    this.safety.startAuthenticFgcRecovery(this.mechanics.carY);
+    this.controller.phase = 'INSPECTION';
+    this.controller.setRelaysIdle(true);
+  }
+
+  resetGovernorManual() {
+    const ok = this.safety.resetGovernorManual();
+    if (ok && this.safety.testMode === 'INSPECTION') {
+      this.safety.setTestMode('NORMAL');
+      this.controller.phase = 'IDLE';
+    }
+    return ok;
+  }
+
   requestDoorOpen() {
     if (this.safety.testMode === 'NORMAL' && this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.05) {
       this.door.requestOpen();
@@ -124,6 +163,9 @@ export class ElevatorSimulation {
     this.safety.setTestMode('OVERSPEED_TEST');
     this.controller.eStop = false;
     this.controller.resetFaults();
+    this.suicideCircuitOpen = false;
+    this.mainDisconnectOpen = false;
+    this.manualBrakeReleased = false;
     this.selector.setTapeBroken(false);
     this.controller.carCalls.clear();
     this.controller.hallUpCalls.clear();
@@ -347,7 +389,20 @@ export class ElevatorSimulation {
       this.controller.phase = canRun ? (insDir > 0 ? 'INS_UP' : 'INS_DOWN') : 'INS_IDLE';
     }
 
-    // 4. Step 6970A door operator & 6940A per-floor interlocks
+    if (this.mainDisconnectOpen) {
+      mgRunCmd = false;
+      dir = 0;
+      targetVoltageRatio = 0;
+      brakeEnergized = false;
+      suicideClosed = true;
+      this.controller.setRelaysIdle(false);
+      this.controller.phase = 'SAFETY_TRIP';
+    }
+    if (this.manualBrakeReleased) {
+      brakeEnergized = true;
+    }
+
+        // 4. Step 6970A door operator & 6940A per-floor interlocks
     const allowOpen = this.safety.testMode === 'NORMAL' && this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.08;
     this.door.step(dt, allowOpen, this.selector.currentFloor);
 
@@ -406,6 +461,11 @@ export class ElevatorSimulation {
       controller: this.controller.getState(),
       mechanics: this.mechanics.getState(),
       safety: this.safety.getState(),
+      ops: {
+        mainDisconnectOpen: this.mainDisconnectOpen,
+        manualBrakeReleased: this.manualBrakeReleased,
+        suicideCircuitOpen: this.suicideCircuitOpen,
+      },
     };
   }
 }

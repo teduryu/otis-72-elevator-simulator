@@ -70,6 +70,9 @@ export class SafetySystem {
     this.compSheaveSwitchOpen = false;
     this.govTensionSwitchOpen = false;
     this.slackTapeSwitchOpen = false;
+    this.limits1LS2LSFault = false; // F-27: fault injection disabling 1LS/2LS normal terminal slowdown
+    this.recoveryStage = 'NONE'; // F-28: 'NONE' | 'WEDGE_RELEASE_NEEDED' | 'GOV_RESET_NEEDED'
+    this._fgcLockY = null;
 
     // Type F Governor & Type B FGC actuation chain state (F-09)
     this.govElectricalTripped = false;
@@ -106,7 +109,23 @@ export class SafetySystem {
     this.cwtBottomRunbyM = 0;
   }
 
-  setTestMode(mode) {
+  startAuthenticFgcRecovery(carY) {
+    this.testMode = 'INSPECTION';
+    this.insCmdDir = 0;
+    this._fgcLockY = carY;
+    this.recoveryStage = this.fgcEngaged ? 'WEDGE_RELEASE_NEEDED' : (this.govMechanicalTripped ? 'GOV_RESET_NEEDED' : 'NONE');
+  }
+
+  resetGovernorManual() {
+    if (this.fgcEngaged) return false; // Must lift car upward on INS to release FGC wedges first
+    this.govMechanicalTripped = false;
+    this.govElectricalTripped = false;
+    this.recoveryStage = 'NONE';
+    this._fgcLockY = null;
+    return true;
+  }
+
+    setTestMode(mode) {
     this.reset();
     this.testMode = mode;
   }
@@ -137,8 +156,25 @@ export class SafetySystem {
 
     // 2. F-09: Type B FGC (30 Simplex) Actuation Chain:
     //    Governor jaw clamp -> Releasing Carrier (<=300 lb) -> Lift Rod -> SOS trip -> Wedge Clamp on T140-1/B rails
+    // F-28: Authentic recovery — creeping car upward >= 0.08 m in INSPECTION frees Type B FGC wedges
+    const recoveringWedgesUp =
+      this.recoveryStage === 'WEDGE_RELEASE_NEEDED' && this.testMode === 'INSPECTION' && this.insCmdDir > 0;
+    if (this.fgcEngaged && recoveringWedgesUp) {
+      if (this._fgcLockY === null) this._fgcLockY = carY;
+      if (carY >= this._fgcLockY + 0.08) {
+        this.fgcEngaged = false;
+        this.fgcStage = 'RETRACTED';
+        this.fgcClampProgress = 0;
+        this.fgcLiftRodProgress = 0;
+        this.fgcCarrierForceN = 0;
+        this.sosTripped = false;
+        this.fgcSparkIntensity = 0;
+        this.recoveryStage = this.govMechanicalTripped ? 'GOV_RESET_NEEDED' : 'NONE';
+      }
+    }
+
     let fgcForceUpN = 0;
-    if (this.govMechanicalTripped) {
+    if (this.govMechanicalTripped && this.recoveryStage !== 'GOV_RESET_NEEDED' && !recoveringWedgesUp) {
       if (this.fgcTripY !== null) {
         this.fgcStopDistanceM = Math.max(this.fgcStopDistanceM, Math.max(0, this.fgcTripY - carY));
       }
@@ -192,8 +228,8 @@ export class SafetySystem {
     // 3. F-01 / F-06: L7S Final Limit Switches (0.3 m) & 1LS / 2LS Normal Terminal Slowdown Switches (3.5 m)
     this.lowerFinalLimitTripped = carY <= this.lowerFinalLimitY;
     this.upperFinalLimitTripped = carY >= this.upperFinalLimitY;
-    this.normalLimit1LS = carY <= this.bottomFloorY + this.normalSlowdownDistM;
-    this.normalLimit2LS = carY >= this.topFloorY - this.normalSlowdownDistM;
+    this.normalLimit1LS = !this.limits1LS2LSFault && carY <= this.bottomFloorY + this.normalSlowdownDistM;
+    this.normalLimit2LS = !this.limits1LS2LSFault && carY >= this.topFloorY - this.normalSlowdownDistM;
 
     // 4. F-08: Car Otis 2220 Spring-Return Oil Buffer (17 in stroke, viscous return, latched 3 in switch)
     let bufferForceUpN = 0;
@@ -288,6 +324,8 @@ export class SafetySystem {
       pitStopOpen: this.pitStopOpen,
       compSheaveSwitchOpen: this.compSheaveSwitchOpen,
       govTensionSwitchOpen: this.govTensionSwitchOpen,
+      limits1LS2LSFault: this.limits1LS2LSFault,
+      recoveryStage: this.recoveryStage,
       slackTapeSwitchOpen: this.slackTapeSwitchOpen,
       govElectricalTripped: this.govElectricalTripped,
       govOverspeedDir: this.govOverspeedDir,

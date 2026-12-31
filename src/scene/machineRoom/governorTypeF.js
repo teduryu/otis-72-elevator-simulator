@@ -115,6 +115,7 @@ export function buildGovernorTypeF(mats, { mrY }) {
 
   const resetLeverPivot = new THREE.Group();
   resetLeverPivot.name = 'GovernorManualResetLever';
+  resetLeverPivot.userData = { interactiveType: 'govReset' };
   resetLeverPivot.position.set(rGov + 0.1, 0.45, 0.17);
   const resetShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 8), mats.machinedSteel);
   resetShaft.rotation.z = -0.35;

@@ -22,6 +22,9 @@ test('Stage 4 Architecture & Tag Audit: all 8 interactiveType targets exist in s
     'src/scene/carLanding/door6970A.js',
     'src/scene/carLanding/landingFixtures.js',
     'src/scene/hoistway/pitEquipment.js',
+    'src/scene/machineRoom/index.js',
+    'src/scene/machineRoom/otis72Machine.js',
+    'src/scene/machineRoom/governorTypeF.js',
   ];
   const combinedSceneSrc = sceneFiles
     .map((rel) => fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8'))
