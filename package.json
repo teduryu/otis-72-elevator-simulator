@@ -1,0 +1,13 @@
+{
+  "name": "otis-72-elevator-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "1945-1979 Otis #72 Machine DC gearless double-wrap traction elevator full 3D simulation",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
