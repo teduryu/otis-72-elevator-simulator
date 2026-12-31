@@ -1,10 +1,11 @@
-import { BUILDING_SPEC, POWER_CONTROL_SPEC } from '../specs/index.js';
+import { BUILDING_SPEC, MACHINE_72_SPEC, POWER_CONTROL_SPEC } from '../specs/index.js';
 
 /**
  * Otis 69UA / UCL Electromechanical Relay Logic Controller + 2040/TD74 Touch Call Registry.
  * Upper panel: MG, UP, DOWN, BK, HS, ACCEL_1..4, SUICIDE
  * Lower panel: Y, DELTA, DO, DC, LU, LD, SF, DL, OL
  * Protection & auxiliary contacts (PR-A1): GS, P, B1, PR, TS + I^2*t thermal OL latch
+ * PR-C1: Micro-Drive LU/LD auto re-leveling, BS excitation interlock, soft-stop step
  * Strictly Three.js-independent.
  */
 export class Controller69UA {
@@ -13,6 +14,11 @@ export class Controller69UA {
     this.ratedSpeed = BUILDING_SPEC.ratedSpeed.value; // 2.54 m/s (500 fpm)
     this.olPickupCurrentA = POWER_CONTROL_SPEC.controller.overloadTripCurrent.value; // 270 A
     this.olThermalLimitI2t = POWER_CONTROL_SPEC.controller.overloadThermalLimitI2t.value; // 18000 A^2*s
+    this.initialStartMaxRatio = POWER_CONTROL_SPEC.mgSet.initialStartExcitationMaxRatio.value; // 0.15
+    this.softStopVoltageRatio = POWER_CONTROL_SPEC.mgSet.softStopVoltageRatio.value; // 0.08
+    this.relevelDeadbandM = MACHINE_72_SPEC.relevelDeadband.value; // 0.006 m (6 mm)
+    this.relevelTargetTolM = MACHINE_72_SPEC.relevelTargetTolerance.value; // 0.003 m (3 mm)
+    this.relevelSpeedMps = MACHINE_72_SPEC.relevelSpeed.value; // 0.06 m/s
 
     // Otis 2040/TD74 cold-cathode Electronic Touch Button call latches
     this.carCalls = new Set();
@@ -65,6 +71,9 @@ export class Controller69UA {
 
     this.targetVoltageRatio = 0;
     this.terminalSlowdownClamped = false; // F-06: true when 1LS/2LS actively enforces terminal speed envelope
+    this.relevelingActive = false; // F-13: Micro-Drive auto re-leveling active (LU/LD)
+    this.bsInterlockActive = false; // F-16: BS brake-open switch clamping excitation
+    this.softStopActive = false; // F-16: Soft-stop resistance step prior to brake drop
     this.accelStepTimer = 0;
     this.arrivalLanternFloor = null;
     this.arrivalLanternDir = 0; // +1 UP (1-gong), -1 DOWN (2-gong)
@@ -141,6 +150,9 @@ export class Controller69UA {
     this.relays.LD = false;
     this.targetVoltageRatio = 0;
     this.terminalSlowdownClamped = false;
+    this.relevelingActive = false;
+    this.bsInterlockActive = false;
+    this.softStopActive = false;
   }
 
   /**
@@ -171,8 +183,12 @@ export class Controller69UA {
     this.relays.DELTA = drive.mgState === 'DELTA_RUN';
     this.relays.DO = door.state === 'OPENING';
     this.relays.DC = door.state === 'CLOSING';
-    this.relays.LU = this.phase === 'LEVELING' && (this.relays.UP || Boolean(selector && selector.upLevelContact));
-    this.relays.LD = this.phase === 'LEVELING' && (this.relays.DOWN || Boolean(selector && selector.downLevelContact));
+    this.relays.LU =
+      (this.phase === 'LEVELING' && (this.relays.UP || Boolean(selector && selector.upLevelContact))) ||
+      (this.relevelingActive && this.relays.UP);
+    this.relays.LD =
+      (this.phase === 'LEVELING' && (this.relays.DOWN || Boolean(selector && selector.downLevelContact))) ||
+      (this.relevelingActive && this.relays.DOWN);
     this.relays.GS = gsClosed;
     this.relays.DL = dlClosed;
     this.relays.TS = tsIntact;
@@ -192,7 +208,7 @@ export class Controller69UA {
   /**
    * Step 69UA relay logic.
    */
-  step(dt, { carY, carV, selector, drive, door, safety = null }) {
+  step(dt, { carY, carV, selector, drive, door, safety = null, mechanics = null }) {
     // Top-level safety string / electrical protection gate (E-Stop, Phase Reversal, Latched Thermal OL, TS)
     if (this.eStop || this.phaseFault || this.overloadTripped || (selector && selector.slackTapeSwitchOpen)) {
       this.setRelaysIdle(false);
@@ -204,9 +220,61 @@ export class Controller69UA {
     const doorsSafe = this._doorsProvedClosedAndLocked(door);
 
     // Keep MG awake if there are calls or active run
-    const needMg = this.hasAnyCalls() || this.phase !== 'IDLE';
+    const needMg = this.hasAnyCalls() || this.phase !== 'IDLE' || this.relevelingActive;
+
+    // F-13: Micro-Drive Automatic Re-Leveling (LU/LD) inside leveling zone even with doors open!
+    const handleMicroDriveRelevel = () => {
+      const absErr = Math.abs(selector.levelErrorM);
+      const shouldStart = selector.inLevelingZone && absErr >= this.relevelDeadbandM;
+      const shouldContinue = this.relevelingActive && selector.inLevelingZone && absErr > this.relevelTargetTolM;
+
+      if (!shouldStart && !shouldContinue) {
+        this.relevelingActive = false;
+        this._relevelIntegral = 0;
+        return false;
+      }
+
+      this.relevelingActive = true;
+      this.relays.MG = true;
+      if (drive.mgState !== 'DELTA_RUN') {
+        this.relays.UP = false;
+        this.relays.DOWN = false;
+        this.relays.BK = false;
+        this.relays.SUICIDE = true;
+        this.relays.LU = false;
+        this.relays.LD = false;
+        this.targetVoltageRatio = 0;
+        this._relevelIntegral = 0;
+        return true;
+      }
+
+      // Overdamped Micro-Drive velocity + integral load-compensation (zero steady-state droop at 1,588 kg)
+      this._relevelIntegral = Math.max(-0.08, Math.min(0.08, (this._relevelIntegral || 0) + selector.levelErrorM * dt * 18.0));
+      const cmdV = selector.levelErrorM * 3.0 + this._relevelIntegral;
+      const desiredV = Math.max(-this.relevelSpeedMps * 1.4, Math.min(this.relevelSpeedMps * 1.4, cmdV));
+      const dir = desiredV >= 0 ? 1 : -1;
+      this.relays.UP = dir > 0;
+      this.relays.DOWN = dir < 0;
+      this.relays.LU = dir > 0;
+      this.relays.LD = dir < 0;
+      this.relays.BK = true;
+      this.relays.SUICIDE = false;
+      this.relays.ACCEL_1 = true;
+      this.relays.ACCEL_2 = false;
+      this.relays.ACCEL_3 = false;
+      this.relays.ACCEL_4 = false;
+      this.relays.HS = false;
+      this.bsInterlockActive = Boolean(mechanics && !mechanics.brakeFullyOpenSwitch);
+      this.softStopActive = false;
+      const rawRatio = Math.abs(desiredV) / this.ratedSpeed;
+      this.targetVoltageRatio = this.bsInterlockActive
+        ? Math.min(this.initialStartMaxRatio, rawRatio)
+        : rawRatio;
+      return true;
+    };
 
     if (this.phase === 'IDLE') {
+      if (handleMicroDriveRelevel()) return;
       this.setRelaysIdle(needMg);
       const next = this.pickNextTarget(currentFloor);
       if (next !== null) {
@@ -225,6 +293,7 @@ export class Controller69UA {
     }
 
     if (this.phase === 'STOPPED_DOOR') {
+      if (handleMicroDriveRelevel()) return;
       this.setRelaysIdle(needMg);
       // Pressing the current floor while doors are cycling re-opens/extends dwell without leaving a stale call
       if (
@@ -300,37 +369,58 @@ export class Controller69UA {
     this.relays.BK = true;
     this.relays.SUICIDE = false;
 
+    this.bsInterlockActive = false;
+    this.softStopActive = false;
+
     if (this.phase === 'ACCEL' || this.phase === 'CRUISE') {
       if (absDist <= stoppingDist) {
         this.phase = 'DECEL';
       } else {
         this.accelStepTimer += dt;
-        // Sequential resistance shorting steps 1 -> 2 -> 3 -> 4 -> HS (Ward-Leonard UMV)
-        this.relays.ACCEL_1 = this.accelStepTimer >= 0.0;
-        this.relays.ACCEL_2 = this.accelStepTimer >= 0.35;
-        this.relays.ACCEL_3 = this.accelStepTimer >= 0.75;
-        this.relays.ACCEL_4 = this.accelStepTimer >= 1.15;
-        this.relays.HS = this.accelStepTimer >= 1.55;
-
-        if (this.relays.HS) {
-          this.phase = 'CRUISE';
-          this.targetVoltageRatio = 1.0;
-        } else if (this.relays.ACCEL_4) {
-          this.targetVoltageRatio = 0.82;
-        } else if (this.relays.ACCEL_3) {
-          this.targetVoltageRatio = 0.60;
-        } else if (this.relays.ACCEL_2) {
-          this.targetVoltageRatio = 0.36;
+        // F-16: Brake Fully Open Switch (BS) excitation interlock
+        // Holds excitation at <= 15% step 1 until brake shoes clear drum
+        if (mechanics && !mechanics.brakeFullyOpenSwitch) {
+          this.bsInterlockActive = true;
+          this.relays.ACCEL_1 = true;
+          this.relays.ACCEL_2 = false;
+          this.relays.ACCEL_3 = false;
+          this.relays.ACCEL_4 = false;
+          this.relays.HS = false;
+          this.targetVoltageRatio = this.initialStartMaxRatio;
         } else {
-          // Elevator World rule: Step 1 <= 15% of full-speed voltage
-          this.targetVoltageRatio = 0.15;
+          // Sequential resistance shorting steps 1 -> 2 -> 3 -> 4 -> HS (Ward-Leonard UMV)
+          this.relays.ACCEL_1 = this.accelStepTimer >= 0.0;
+          this.relays.ACCEL_2 = this.accelStepTimer >= 0.35;
+          this.relays.ACCEL_3 = this.accelStepTimer >= 0.75;
+          this.relays.ACCEL_4 = this.accelStepTimer >= 1.15;
+          this.relays.HS = this.accelStepTimer >= 1.55;
+
+          if (this.relays.HS) {
+            this.phase = 'CRUISE';
+            this.targetVoltageRatio = 1.0;
+          } else if (this.relays.ACCEL_4) {
+            this.targetVoltageRatio = 0.82;
+          } else if (this.relays.ACCEL_3) {
+            this.targetVoltageRatio = 0.60;
+          } else if (this.relays.ACCEL_2) {
+            this.targetVoltageRatio = 0.36;
+          } else {
+            // Elevator World rule: Step 1 <= 15% of full-speed voltage
+            this.targetVoltageRatio = 0.15;
+          }
         }
       }
     }
 
     if (this.phase === 'DECEL') {
       const desiredV = Math.min(this.ratedSpeed, Math.sqrt(Math.max(0, 2 * brakeDecel * absDist)));
-      const ratio = Math.max(0.06, desiredV / this.ratedSpeed);
+      const contRatio = Math.max(0.06, desiredV / this.ratedSpeed);
+      // F-16: 6850BJ discrete cam-step slowdown ceiling blended smoothly with stopping curve
+      const camRatioMap = [0.14, 0.36, 0.60, 0.82, 1.0];
+      const camStep =
+        selector.slowdownCamStep !== undefined ? Math.max(0, Math.min(4, selector.slowdownCamStep)) : 4;
+      const camCap = camRatioMap[camStep];
+      const ratio = Math.min(contRatio, Math.max(contRatio * 0.85, camCap));
       this.targetVoltageRatio = ratio;
       this.relays.HS = false;
       this.relays.ACCEL_4 = ratio > 0.72;
@@ -373,8 +463,13 @@ export class Controller69UA {
 
       const creepV = Math.min(0.22, Math.max(0.03, absDist * 1.4));
       this.targetVoltageRatio = creepV / this.ratedSpeed;
+      // F-16: Soft-stop resistance step prior to brake drop
+      if (absDist <= 0.045 && absV > 0.02) {
+        this.softStopActive = true;
+        this.targetVoltageRatio = Math.min(this.targetVoltageRatio, this.softStopVoltageRatio);
+      }
 
-      if (absDist <= 0.008 && absV <= 0.08) {
+      if (absDist <= 0.008 && absV <= 0.045) {
         const arrivedFloor = this.targetFloor;
         const nextDir = arrivedFloor >= this.floors ? -1 : arrivedFloor <= 1 ? 1 : (this.travelDir || 1);
         this.arrivalLanternFloor = arrivedFloor;
@@ -401,6 +496,9 @@ export class Controller69UA {
       relays: { ...this.relays },
       targetVoltageRatio: this.targetVoltageRatio,
       terminalSlowdownClamped: this.terminalSlowdownClamped,
+      relevelingActive: this.relevelingActive,
+      bsInterlockActive: this.bsInterlockActive,
+      softStopActive: this.softStopActive,
       carCalls: [...this.carCalls].sort((a, b) => a - b),
       hallUpCalls: [...this.hallUpCalls].sort((a, b) => a - b),
       hallDownCalls: [...this.hallDownCalls].sort((a, b) => a - b),

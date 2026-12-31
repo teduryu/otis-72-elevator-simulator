@@ -34,12 +34,19 @@ export const POWER_CONTROL_SPEC = Object.freeze({
     frameWidthEst: spec(0.75, 'm', 'estimated', 'Stand-up vertical selector frame width'),
     frameHeightEst: spec(2.0, 'm', 'estimated', 'Stand-up vertical selector frame height'),
     frameDepthEst: spec(0.55, 'm', 'estimated', 'Stand-up vertical selector frame depth'),
+    camSlowdownSteps: spec(4, 'count', 'estimated', '6850BJ discrete slowdown cam step stages from HS to leveling'),
+    gearBacklashM: spec(0.0012, 'm', 'estimated', '6850BJ steel-tape selector gear train mechanical backlash (~1.2 mm)'),
   }),
 
   mgSet: Object.freeze({
     acSynchronousRpm: spec(1800, 'rpm', 'verified', 'Elevator World Apr 2007 (4-pole 60 Hz AC induction motor; 6-pole 1,200 RPM also used)', '1,800 RPM'),
     acMinLoadedRpm: spec(1750, 'rpm', 'verified', 'Elevator World Apr 2007 (max slip ~2.8% under peak load)', '1,750 RPM'),
     wyeStartVoltageRatio: spec(1 / Math.sqrt(3), 'ratio', 'verified', 'Elevator World Apr 2007 (Y-Delta starting impresses 58% phase voltage)', '58%'),
+    mgWyeTorqueRatio: spec(1 / 3, 'ratio', 'verified', 'Y-Delta starting torque = (1/sqrt(3))^2 = 33.3% of Delta torque', '33.3%'),
+    mgKlossMaxTorqueRatio: spec(2.6, 'ratio', 'estimated', 'AC induction motor Kloss breakdown torque ratio relative to rated torque'),
+    mgKlossCriticalSlip: spec(0.14, 'ratio', 'estimated', 'AC induction motor critical slip at breakdown torque (~14%)'),
+    mgRatedCurrentA: spec(95, 'A', 'estimated', '40 HP / 230 V 3-phase MG AC induction motor full-load current estimate'),
+    mgLockedRotorCurrentMult: spec(6.0, 'ratio', 'estimated', 'AC induction motor locked-rotor inrush multiplier in Delta'),
     nominalLoopVoltage: spec(240, 'V', 'verified', 'Otis #72 DC class & Elevator World Apr 2007 (230–240 V DC)', '240 V DC'),
     exciterVoltage: spec(115, 'V', 'verified', 'Elevator World Apr 2007 reference (115–240 V DC)', '115 V DC'),
     // Ward-Leonard 75°C hot resistance model (Elevator World Apr 2007 Fig. 6, 30 kW / 1,750 RPM)
@@ -50,6 +57,18 @@ export const POWER_CONTROL_SPEC = Object.freeze({
     motorArmatureResistance: spec(0.054, 'ohm', 'verified', 'Elevator World Apr 2007 Fig. 6 (typical hoist motor armature + interpoles)'),
     loopWiringResistance: spec(0.070, 'ohm', 'verified', 'Elevator World Apr 2007 Fig. 6 (typical armature loop wiring)'),
     totalLoopResistance: spec(0.187, 'ohm', 'verified', 'Elevator World Apr 2007 Fig. 6 (0.054 + 0.009 + 0.054 + 0.070)'),
+    // Copper thermal drift & 2nd-order field dynamics (PR-C1 / F-14, F-15, F-16)
+    copperTempCoeff: spec(0.00393, '1/C', 'verified', 'Standard annealed copper resistance temperature coefficient at 20°C (+0.393%/°C)'),
+    windingTempRefC: spec(75, 'C', 'verified', 'Elevator World Apr 2007 Fig. 6 hot resistance reference temperature (75°C)'),
+    windingAmbientTempC: spec(25, 'C', 'estimated', 'Typical machine room ambient air temperature (25°C)'),
+    windingThermalTimeConstHeat: spec(180, 's', 'estimated', 'Generator/motor winding I^2*R thermal rise time constant'),
+    windingThermalTimeConstCool: spec(360, 's', 'estimated', 'Generator/motor winding ambient cooling time constant'),
+    windingTempMaxC: spec(115, 'C', 'estimated', 'Class A/B DC machine winding operating temperature limit proxy'),
+    fieldInductanceTimeConst: spec(0.65, 's', 'estimated', 'Generator shunt field L/R time constant (typical 0.5-1.5 s)'),
+    fieldDampingRatio: spec(0.85, 'ratio', 'estimated', '2nd-order S-curve field damping ratio preventing relay step shock'),
+    fieldSpeedHumpGain: spec(0.055, 'ratio', 'estimated', 'Magnetic saturation / series-field transient speed-hump during acceleration'),
+    residualPositiveFeedbackGain: spec(1.35, 'ratio', 'estimated', 'Series-field positive feedback gain allowing self-excitation if suicide opens'),
+    softStopVoltageRatio: spec(0.08, 'ratio', 'estimated', '69UA soft-stop series resistance step voltage ratio prior to brake drop'),
     // Saturation & control limits
     levelingFieldCurrent: spec(0.1, 'A', 'verified', 'Elevator World Apr 2007 Fig. 6 (~10 V armature at leveling speed)'),
     levelingArmatureVoltage: spec(10, 'V', 'verified', 'Elevator World Apr 2007 Fig. 6 (~10 V at 0.1 A field)'),

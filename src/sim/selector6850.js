@@ -1,4 +1,9 @@
-import { BUILDING_SPEC, computeBuildingElevations } from '../specs/index.js';
+import {
+  BUILDING_SPEC,
+  MACHINE_72_SPEC,
+  POWER_CONTROL_SPEC,
+  computeBuildingElevations,
+} from '../specs/index.js';
 
 /**
  * Otis 6850BJ "Pie Plate" Floor Selector (Steel-Tape Driven).
@@ -6,6 +11,7 @@ import { BUILDING_SPEC, computeBuildingElevations } from '../specs/index.js';
  *
  * Tracks car elevation via steel selector tape, computes nearest floor,
  * pie-plate advance lead angle, floor stopping cam deflection,
+ * discrete slowdown cam steps, gear train backlash,
  * A6839G1 up/down leveling switch contacts, and Slack Tape Switch (TS).
  */
 export class Selector6850BJ {
@@ -16,6 +22,10 @@ export class Selector6850BJ {
     this.bottomFloorY = this.elevations.bottomFloorY;
     this.travel = this.elevations.travel;
 
+    this.relevelDeadbandM = MACHINE_72_SPEC.relevelDeadband.value; // 0.006 m (6 mm)
+    this.camSlowdownSteps = POWER_CONTROL_SPEC.selector.camSlowdownSteps.value; // 4
+    this.gearBacklashM = POWER_CONTROL_SPEC.selector.gearBacklashM.value; // 0.0012 m
+
     this.tapeOffsetM = 0;
     this.piePlateAngleRad = 0;
     this.advanceAngleRad = 0; // Pie-plate advance lead angle ahead of car
@@ -24,9 +34,13 @@ export class Selector6850BJ {
     this.inLevelingZone = true;
     this.isLeveled = true;
     this.levelErrorM = 0;
-    this.upLevelContact = false; // A6839G1 UP-leveling microswitch
-    this.downLevelContact = false; // A6839G1 DOWN-leveling microswitch
+    this.upLevelContact = false; // A6839G1 UP-leveling microswitch (LU)
+    this.downLevelContact = false; // A6839G1 DOWN-leveling microswitch (LD)
+    this.relevelRequired = false; // F-13: Micro-Drive auto re-leveling trigger
     this.floorCamDeflection = 1; // 0..1 wiper engagement over floor contact bar
+    this.slowdownCamStep = 0; // F-16: 0 = leveling, 1..4 discrete cam slowdown stages
+    this.gearBacklashOffsetM = 0; // F-16: directional gear train backlash (+/- 0.6 mm)
+    this._lastDir = 0;
 
     // F-05: 6850BJ Slack/Broken Tape Switch (TS)
     this.tapeBroken = false;
@@ -48,7 +62,12 @@ export class Selector6850BJ {
       return;
     }
 
-    this.tapeOffsetM = Math.max(0, Math.min(this.travel, carY - this.bottomFloorY));
+    if (Math.abs(carV) > 0.02) {
+      this._lastDir = carV > 0 ? 1 : -1;
+    }
+    this.gearBacklashOffsetM = this._lastDir * (this.gearBacklashM * 0.5);
+
+    this.tapeOffsetM = Math.max(0, Math.min(this.travel, carY - this.bottomFloorY + this.gearBacklashOffsetM));
     this.carriageRatio = this.travel > 0 ? this.tapeOffsetM / this.travel : 0;
 
     // One full pie-plate revolution per floor height (3.6 m)
@@ -70,8 +89,23 @@ export class Selector6850BJ {
     this.levelErrorM = this.floorElevations[nearestIdx] - carY;
     this.inLevelingZone = minAbsErr <= 0.18;
     this.isLeveled = minAbsErr <= 0.01;
-    this.upLevelContact = this.inLevelingZone && this.levelErrorM > 0.008;
-    this.downLevelContact = this.inLevelingZone && this.levelErrorM < -0.008;
+    // F-13: LU/LD contacts close when inside leveling zone and step error exceeds re-leveling deadband (6 mm)
+    this.upLevelContact = this.inLevelingZone && this.levelErrorM > this.relevelDeadbandM;
+    this.downLevelContact = this.inLevelingZone && this.levelErrorM < -this.relevelDeadbandM;
+    this.relevelRequired = this.upLevelContact || this.downLevelContact;
+
+    // F-16: Discrete 6850BJ slowdown cam stages (4 steps inside ~3.4 m approach)
+    if (minAbsErr <= 0.18) {
+      this.slowdownCamStep = 0;
+    } else if (minAbsErr <= 0.75) {
+      this.slowdownCamStep = 1;
+    } else if (minAbsErr <= 1.5) {
+      this.slowdownCamStep = 2;
+    } else if (minAbsErr <= 2.4) {
+      this.slowdownCamStep = 3;
+    } else {
+      this.slowdownCamStep = this.camSlowdownSteps;
+    }
 
     // Smooth mechanical deflection of 6839W1 brush wipers riding over each floor stud/bar
     this.floorCamDeflection = Math.max(0, 1 - minAbsErr / 0.24);
@@ -94,7 +128,10 @@ export class Selector6850BJ {
       levelErrorM: this.levelErrorM,
       upLevelContact: this.upLevelContact,
       downLevelContact: this.downLevelContact,
+      relevelRequired: this.relevelRequired,
       floorCamDeflection: this.floorCamDeflection,
+      slowdownCamStep: this.slowdownCamStep,
+      gearBacklashOffsetM: this.gearBacklashOffsetM,
       tapeBroken: this.tapeBroken,
       slackTapeSwitchOpen: this.slackTapeSwitchOpen,
     };

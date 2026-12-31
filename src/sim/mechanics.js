@@ -43,6 +43,19 @@ export class TractionMechanics {
     this.brakeStage = 'SET';
     this.brakeCoilCurrentA = 0;
     this.brakePlungerStroke = 0;
+    this.brakeFullyOpenSwitch = false; // F-16: BS electrical interlock (true once shoes clear drum)
+
+    // F-13: 8x19 Hoist rope elastic stretch & dead-end shackle spring deflection (2:1 roping)
+    this.ropeE = MACHINE_72_SPEC.hoistRopeElasticModulus.value; // 65 GPa
+    this.ropeAreaTotal = MACHINE_72_SPEC.hoistRopeTotalMetallicArea.value; // 6x 1/2 in metallic area
+    this.ropeOverheadM = MACHINE_72_SPEC.hoistRopeOverheadLength.value; // 4.0 m
+    this.shackleStiffnessTotal =
+      MACHINE_72_SPEC.shackleSpringStiffnessPerRope.value * MACHINE_72_SPEC.hoistRopeCount.value;
+    this.suspendedRopeLengthM =
+      this.elevations.topFloorY - this.carY + this.ropeOverheadM;
+    this.ropeStretchM = 0;
+    this.shackleDeflectionM = 0;
+    this.totalElasticDeflectionM = 0;
 
     this.driveSheaveAngleRad = 0;
     this.secondarySheaveAngleRad = 0;
@@ -60,6 +73,23 @@ export class TractionMechanics {
     this.compSheaveFloatM = 0; // Pit compensating sheave vertical float on acceleration
     this.padCompressionM = 0; // Anti-vibration rubber pad deflection under passenger load
     this._lastJointIndex = Math.floor(this.carY / 5.0);
+  }
+
+  /**
+   * Compute static 2:1 rope elastic stretch & shackle spring deflection for given elevation & load.
+   */
+  computeElasticDeflection(carY = this.carY, loadKg = this.passengerLoadKg) {
+    const suspendedLen = Math.max(1.0, this.elevations.topFloorY - carY + this.ropeOverheadM);
+    const loadForceN = loadKg * G_STD;
+    // In 2:1 roping: car drops by (F/2)*L/(E*A_total) from rope + (F/4)/k_shackle from dead-end hitch springs
+    const ropeStretchM = (loadForceN * suspendedLen) / (2 * this.ropeE * this.ropeAreaTotal);
+    const shackleDeflectionM = loadForceN / (4 * this.shackleStiffnessTotal);
+    return {
+      suspendedLen,
+      ropeStretchM,
+      shackleDeflectionM,
+      totalDeflectionM: ropeStretchM + shackleDeflectionM,
+    };
   }
 
   setPassengerLoad(kg) {
@@ -94,6 +124,16 @@ export class TractionMechanics {
     const targetPadComp = (this.passengerLoadKg / this.ratedLoad) * 0.014;
     this.padCompressionM += (targetPadComp - this.padCompressionM) * Math.min(1, dt * 8.0);
 
+    // 0b. F-13: Dynamic 8x19 rope stretch & dead-end shackle spring response
+    const elasticTarget = this.computeElasticDeflection(this.carY, this.passengerLoadKg);
+    this.suspendedRopeLengthM = elasticTarget.suspendedLen;
+    const prevTotalElastic = this.totalElasticDeflectionM;
+    const elasticAlpha = Math.min(1, dt * 10.0);
+    this.ropeStretchM += (elasticTarget.ropeStretchM - this.ropeStretchM) * elasticAlpha;
+    this.shackleDeflectionM += (elasticTarget.shackleDeflectionM - this.shackleDeflectionM) * elasticAlpha;
+    this.totalElasticDeflectionM = this.ropeStretchM + this.shackleDeflectionM;
+    const dElastic = this.totalElasticDeflectionM - prevTotalElastic;
+
     // 1. 2-Stage Otis #72 Brake Magnet & Leather-Washer Dashpot Dynamics
     if (brakeEnergized) {
       if (this.brakeOpenRatio < 0.94) {
@@ -117,6 +157,7 @@ export class TractionMechanics {
       }
     }
     this.brakePlungerStroke = this.brakeOpenRatio;
+    this.brakeFullyOpenSwitch = this.brakeOpenRatio >= 0.85; // F-16: BS contact closes when shoes clear drum
 
     const totalCarMass = this.getTotalCarMass();
     const linearFactor = this.rDrive / this.ropingRatio;
@@ -151,6 +192,11 @@ export class TractionMechanics {
 
     if (brakeClampFraction > 0.25) {
       if (Math.abs(driveOmega) < 0.04 && Math.abs(netTorque) <= maxBrakeTorqueNm) {
+        // F-13: Even with the drive sheave clamped by the #72 brake, rope stretch & shackle springs
+        // deflect the cab vertically when passenger load changes at a floor!
+        if (Math.abs(dElastic) > 1e-8) {
+          this.carY -= dElastic;
+        }
         this.carV = 0;
         this.carA = 0;
         this.govJawClamped = Boolean(govJawClamped);
@@ -249,6 +295,11 @@ export class TractionMechanics {
       brakeStage: this.brakeStage,
       brakeCoilCurrentA: this.brakeCoilCurrentA,
       brakePlungerStroke: this.brakePlungerStroke,
+      brakeFullyOpenSwitch: this.brakeFullyOpenSwitch,
+      suspendedRopeLengthM: this.suspendedRopeLengthM,
+      ropeStretchM: this.ropeStretchM,
+      shackleDeflectionM: this.shackleDeflectionM,
+      totalElasticDeflectionM: this.totalElasticDeflectionM,
       driveRpm,
       secondaryRpm: secRpm,
       rollerGuideRpm: rollerRpm,
