@@ -36,6 +36,7 @@ export function buildHoistwayAssembly({ elev, mats: sharedMats, driveWorldPos, d
       shaft.setShaftMode(mode);
     },
     update(snap) {
+      rails.update(snap);
       pit.update(snap);
       cwt.update(snap);
       roping.update(snap, {

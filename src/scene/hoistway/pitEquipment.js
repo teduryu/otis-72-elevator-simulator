@@ -1,13 +1,36 @@
 import * as THREE from 'three';
 import { SAFETY_HOISTWAY_SPEC, BUILDING_SPEC } from '../../specs/index.js';
 
+function createPitGovRopeTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#8b939c';
+  ctx.fillRect(0, 0, 32, 64);
+  ctx.strokeStyle = '#3d444d';
+  ctx.lineWidth = 4;
+  for (let y = -32; y < 96; y += 14) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(32, y + 18);
+    ctx.stroke();
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(1, 140);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 /**
  * High-detail Pit Equipment Assembly:
  * - Twin Otis 2220 Compact Spring-Return Oil Buffers (17 in stroke, bayonet dipstick — NO glass sight gauge)
  *   with live plunger compression synced to snap.safety.bufferCompressionM
- * - Weighted Pit Compensating Rope Tension Sheave (500 fpm class)
- * - Governor Pit Tension Sheave & Vertical 3/8" Governor Ropes
- * - Pit Access Ladder & Red Pit Stop Switch
+ * - Weighted Pit Compensating Rope Tension Sheave with live vertical float on acceleration
+ * - Governor Pit Tension Sheave & Moving Vertical 3/8" Governor Ropes (freeze on Type F jaw clamp)
+ * - Pit Access Ladder & Articulated Red Pit Stop Switch
  */
 export function buildPitEquipment(mats, { elev }) {
   const root = new THREE.Group();
@@ -79,7 +102,7 @@ export function buildPitEquipment(mats, { elev }) {
   const carBuffer = createOtis2220Buffer(0, 0, 0.34, 1.0);
   const cwtBuffer = createOtis2220Buffer(0, -0.92, 0.34, 0.9);
 
-  // Weighted Pit Compensating Rope Tension Sheave
+  // Weighted Pit Compensating Rope Tension Sheave (carriage floats vertically in guide channels)
   const compGroup = new THREE.Group();
   compGroup.position.set(0.32, 0.62, -0.48);
   const compR = 0.28;
@@ -89,9 +112,10 @@ export function buildPitEquipment(mats, { elev }) {
     ch.position.set(0, 0, sz);
     compGroup.add(ch);
   }
+  const compFloatGroup = new THREE.Group();
   const compCarriage = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.28, 0.64), mats.castIron);
   compCarriage.position.y = -0.18;
-  compGroup.add(compCarriage);
+  compFloatGroup.add(compCarriage);
 
   const compSheave = new THREE.Group();
   const compRim = new THREE.Mesh(new THREE.CylinderGeometry(compR, compR, 0.14, 28), mats.castIron);
@@ -99,7 +123,8 @@ export function buildPitEquipment(mats, { elev }) {
   compSheave.add(compRim);
   const compSpoke = new THREE.Mesh(new THREE.BoxGeometry(0.16, compR * 1.85, 0.04), mats.otisGreen);
   compSheave.add(compSpoke);
-  compGroup.add(compSheave);
+  compFloatGroup.add(compSheave);
+  compGroup.add(compFloatGroup);
   root.add(compGroup);
 
   // Governor Pit Tension Sheave directly beneath Machine Room Type F Governor
@@ -126,15 +151,23 @@ export function buildPitEquipment(mats, { elev }) {
   govPitGroup.add(govTensionSheave);
   root.add(govPitGroup);
 
+  // Moving 3/8" Hoistway Governor Ropes (synced to governorRopeTravelM)
   const govRopeH = elev.machineRoomFloorY + 0.62 - govPitY;
   const govRopeGeo = new THREE.CylinderGeometry(0.0048, 0.0048, govRopeH, 6);
-  for (const sx of [-govR + 0.01, govR - 0.01]) {
-    const strand = new THREE.Mesh(govRopeGeo, mats.machinedSteel);
-    strand.position.set(govPitX + sx, govPitY + govRopeH / 2, govPitZ);
-    root.add(strand);
-  }
+  const govTexRet = createPitGovRopeTexture();
+  const govTexCar = createPitGovRopeTexture();
+  const govMatRet = new THREE.MeshStandardMaterial({ map: govTexRet, metalness: 0.72, roughness: 0.42 });
+  const govMatCar = new THREE.MeshStandardMaterial({ map: govTexCar, metalness: 0.72, roughness: 0.42 });
 
-  // Pit Access Steel Ladder (+X wall) & Red Pit Stop Switch
+  const strandRet = new THREE.Mesh(govRopeGeo, govMatRet);
+  strandRet.position.set(govPitX - govR + 0.01, govPitY + govRopeH / 2, govPitZ);
+  root.add(strandRet);
+
+  const strandCar = new THREE.Mesh(govRopeGeo, govMatCar);
+  strandCar.position.set(govPitX + govR - 0.01, govPitY + govRopeH / 2, govPitZ);
+  root.add(strandCar);
+
+  // Pit Access Steel Ladder (+X wall) & Articulated Red Pit Stop Switch
   const hwHalfX = BUILDING_SPEC.hoistwayWidthX.value / 2;
   const ladderH = elev.bottomFloorY + 0.9;
   for (const sz of [0.52, 0.88]) {
@@ -150,9 +183,24 @@ export function buildPitEquipment(mats, { elev }) {
     root.add(rung);
   }
 
-  const pitStopBox = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.13, 0.08), mats.redSafety);
-  pitStopBox.position.set(hwHalfX - 0.06, elev.bottomFloorY - 0.45, 0.96);
-  root.add(pitStopBox);
+  const pitStopGroup = new THREE.Group();
+  pitStopGroup.name = 'PitStopSwitch';
+  pitStopGroup.position.set(hwHalfX - 0.06, elev.bottomFloorY - 0.45, 0.96);
+
+  const pitStopBoxMat = mats.redSafety.clone();
+  const pitStopBox = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.13, 0.08), pitStopBoxMat);
+  pitStopBox.name = 'PitStopSwitch_Box';
+  pitStopBox.userData = { interactiveType: 'pitStop' };
+  pitStopGroup.add(pitStopBox);
+
+  const pitStopActuator = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.04, 12), mats.machinedSteel);
+  pitStopActuator.name = 'PitStopSwitch_Actuator';
+  pitStopActuator.userData = { interactiveType: 'pitStop' };
+  pitStopActuator.rotation.z = Math.PI / 2;
+  pitStopActuator.position.set(-0.045, 0.01, 0);
+  pitStopGroup.add(pitStopActuator);
+
+  root.add(pitStopGroup);
 
   return {
     root,
@@ -162,12 +210,23 @@ export function buildPitEquipment(mats, { elev }) {
       const m = snap.mechanics;
       const saf = snap.safety;
       compSheave.rotation.x = m.carY / compR;
+      compFloatGroup.position.y = m.compSheaveFloatM ?? 0;
+
       govTensionSheave.rotation.z = m.governorSheaveAngleRad;
+      const govTravel = m.governorRopeTravelM ?? m.ropeTravelM * 0.5;
+      govTexCar.offset.y = -(govTravel * 3.5) % 1;
+      govTexRet.offset.y = (govTravel * 3.5) % 1;
 
       // Live Otis 2220 chrome plunger compression & 3 in safety switch alert glow
       const compM = saf ? saf.bufferCompressionM : 0;
       carBuffer.plungerGroup.position.y = carBuffer.basePlungerY - compM;
       carBuffer.swMat.emissive.setHex(saf && saf.bufferSwitchTripped ? 0xef4444 : 0x000000);
+
+      // Articulated Pit Stop Switch plunger & alert glow
+      const pitOpen = Boolean(saf && saf.pitStopOpen);
+      pitStopActuator.position.x = pitOpen ? -0.06 : -0.042;
+      pitStopBoxMat.emissive.setHex(pitOpen ? 0xef4444 : 0x000000);
+
       void cwtBuffer;
     },
   };
