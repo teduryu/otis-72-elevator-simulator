@@ -37,6 +37,8 @@ export class TelemetryHud {
     this.shaftMode = 'cutaway';
     this.qualityIdx = 0;
     this.hudHidden = false;
+    this.activeMobileSheet = null;
+    this.camCycleIdx = 0;
     this._lastPerfUi = 0;
 
     this._buildCopButtons();
@@ -71,6 +73,24 @@ export class TelemetryHud {
   highlightCameraButton(camKey) {
     const camBtns = document.querySelectorAll('.cam-btn');
     camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === camKey));
+    const idx = CAM_HOTKEYS.indexOf(camKey);
+    if (idx >= 0) this.camCycleIdx = idx;
+  }
+
+  _setMobileSheet(which) {
+    this.activeMobileSheet = this.activeMobileSheet === which ? null : which;
+    const left = document.getElementById('hud-left');
+    const right = document.getElementById('hud-right');
+    const btnCtrl = document.getElementById('btn-mob-controls');
+    const btnTel = document.getElementById('btn-mob-telemetry');
+    if (left) left.classList.toggle('sheet-open', this.activeMobileSheet === 'left');
+    if (right) right.classList.toggle('sheet-open', this.activeMobileSheet === 'right');
+    if (btnCtrl) btnCtrl.classList.toggle('active', this.activeMobileSheet === 'left');
+    if (btnTel) btnTel.classList.toggle('active', this.activeMobileSheet === 'right');
+  }
+
+  _closeMobileSheets() {
+    if (this.activeMobileSheet) this._setMobileSheet(this.activeMobileSheet);
   }
 
   _selectCamera(camKey) {
@@ -79,6 +99,46 @@ export class TelemetryHud {
   }
 
   _syncLoadUi(kg) {
+    // --- Mobile Bottom Nav & Top Bar Bindings ---
+    const mobCtrlBtn = document.getElementById('btn-mob-controls');
+    const mobTelBtn = document.getElementById('btn-mob-telemetry');
+    const mobCamBtn = document.getElementById('btn-mob-cam');
+    const mobAudioBtn = document.getElementById('btn-mob-audio');
+    const mobTourBtn = document.getElementById('btn-mob-tour');
+    const closeLeftBtn = document.getElementById('btn-close-left');
+    const closeRightBtn = document.getElementById('btn-close-right');
+
+    if (mobCtrlBtn) mobCtrlBtn.addEventListener('click', () => this._setMobileSheet('left'));
+    if (mobTelBtn) mobTelBtn.addEventListener('click', () => this._setMobileSheet('right'));
+    if (closeLeftBtn) closeLeftBtn.addEventListener('click', () => this._closeMobileSheets());
+    if (closeRightBtn) closeRightBtn.addEventListener('click', () => this._closeMobileSheets());
+    if (mobCamBtn) {
+      mobCamBtn.addEventListener('click', () => {
+        if (this.tour && this.tour.active) this.tour.stop();
+        this.camCycleIdx = (this.camCycleIdx + 1) % CAM_HOTKEYS.length;
+        this._selectCamera(CAM_HOTKEYS[this.camCycleIdx]);
+      });
+    }
+    if (mobAudioBtn && this.audio) {
+      mobAudioBtn.addEventListener('click', () => {
+        const on = this.audio.toggle();
+        mobAudioBtn.classList.toggle('active', on);
+        if (audioBtn) {
+          audioBtn.textContent = on ? '🔊 Audio: ON (Physical-Sync)' : '🔊 Audio: OFF (Click to Enable)';
+          audioBtn.classList.toggle('active', on);
+        }
+      });
+    }
+    if (mobTourBtn && this.tour) {
+      mobTourBtn.addEventListener('click', () => {
+        const started = this.tour.toggle();
+        if (started) {
+          this._closeMobileSheets();
+          if (this.sim.getSnapshot().controller.phase === 'IDLE') this.sim.pressCarCall(10);
+        }
+      });
+    }
+
     const slider = document.getElementById('load-slider');
     const label = document.getElementById('load-label');
     if (slider) slider.value = String(kg);
@@ -107,6 +167,11 @@ export class TelemetryHud {
     if (toggleBtn) {
       toggleBtn.textContent = active ? '⏸ Stop' : '▶ Tour';
       toggleBtn.classList.toggle('active', active);
+    }
+    const mobTourBtn = document.getElementById('btn-mob-tour');
+    if (mobTourBtn) {
+      mobTourBtn.textContent = active ? '⏸ Stop' : '▶ Tour';
+      mobTourBtn.classList.toggle('active', active);
     }
     if (!banner) return;
     if (!active || !stop) {
@@ -141,6 +206,8 @@ export class TelemetryHud {
         const on = this.audio.toggle();
         audioBtn.textContent = on ? '🔊 Audio: ON (Physical-Sync)' : '🔊 Audio: OFF (Click to Enable)';
         audioBtn.classList.toggle('active', on);
+        const mb = document.getElementById('btn-mob-audio');
+        if (mb) mb.classList.toggle('active', on);
       });
     }
 
@@ -151,6 +218,7 @@ export class TelemetryHud {
         this.sim.startOverspeedTest();
         this._syncLoadUi(1588);
         this._selectCamera('follow');
+        this._closeMobileSheets();
       });
     }
 
@@ -161,6 +229,7 @@ export class TelemetryHud {
         this.sim.startBufferTest();
         this._syncLoadUi(1588);
         this._selectCamera('pit');
+        this._closeMobileSheets();
       });
     }
 
@@ -322,7 +391,12 @@ export class TelemetryHud {
       el.classList.toggle('on', Boolean(ctrl.relays[key]));
     }
 
-    document.getElementById('t-floor').textContent = `${sel.currentFloor}F • ${ctrl.phase}`;
+    const floorText = `${sel.currentFloor}F • ${ctrl.phase}`;
+    document.getElementById('t-floor').textContent = floorText;
+    const mFloor = document.getElementById('m-floor');
+    const mSpeed = document.getElementById('m-speed');
+    if (mFloor) mFloor.textContent = floorText;
+    if (mSpeed) mSpeed.textContent = `${Math.abs(m.carSpeedFpm).toFixed(0)} fpm`;
     document.getElementById('t-speed').textContent = `${m.carSpeedFpm.toFixed(1)} fpm (${m.carV.toFixed(2)} m/s)`;
     document.getElementById('t-rpm').textContent = `${m.driveRpm.toFixed(1)} RPM`;
     document.getElementById('t-sec-rpm').textContent = `${m.secondaryRpm.toFixed(1)} RPM`;

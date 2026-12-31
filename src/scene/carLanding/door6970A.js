@@ -107,7 +107,7 @@ export function buildDoorOperator6970A(mats) {
 
   // Otis Clutch / Retiring Cam Vane on Right Door Panel (engages 6940A landing interlock rollers)
   const vaneGroup = new THREE.Group();
-  vaneGroup.position.set(-panelW * 0.34, openH * 0.72, 0.04);
+  vaneGroup.position.set(-panelW * 0.32, openH - 0.08, 0.04);
   const vaneBlade = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.36, 0.025), mats.brass);
   vaneGroup.add(vaneBlade);
   rightDoor.group.add(vaneGroup);

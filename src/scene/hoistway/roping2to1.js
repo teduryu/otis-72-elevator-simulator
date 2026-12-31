@@ -138,6 +138,15 @@ export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWor
   const tapeMesh = new THREE.Mesh(new THREE.BoxGeometry(0.004, 1, tapeW), tapeMat);
   root.add(tapeMesh);
 
+  // --- Mid-Century Black Neoprene Traveling Cable (mid-hoistway junction -> car underside) ---
+  const tcMat = new THREE.MeshStandardMaterial({ color: 0x16191e, roughness: 0.78, metalness: 0.05 });
+  const tcWallLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 8), tcMat);
+  const tcCarLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 1, 8), tcMat);
+  const tcLoop = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.018, 8, 18, Math.PI), tcMat);
+  tcLoop.rotation.z = Math.PI;
+  root.add(tcWallLeg, tcCarLeg, tcLoop);
+  const tcJunctionY = elev.bottomFloorY + elev.travel * 0.52;
+
   const carCrossYOffset = CAR_LANDING_SPEC.cab.interiorHeightYEst.value + 0.42;
   const carCrossR = CAR_LANDING_SPEC.cab.crossheadSheaveDiameterEst.value / 2;
 
@@ -198,8 +207,19 @@ export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWor
       const tapeTopY = elev.machineRoomFloorY;
       const tapeBotY = m.carY + CAR_LANDING_SPEC.cab.interiorHeightYEst.value + 0.2;
       const tapeLen = Math.max(0.2, tapeTopY - tapeBotY);
-      tapeMesh.position.set(1.41, tapeBotY + tapeLen / 2, -1.18);
+      tapeMesh.position.set(1.06, tapeBotY + tapeLen / 2, -0.78);
       tapeMesh.scale.set(1, tapeLen, 1);
+
+      // Traveling cable loop hangs naturally below min(car, mid-hoistway junction)
+      const carCableY = m.carY - 0.24;
+      const loopBottomY = Math.max(0.45, Math.min(carCableY, tcJunctionY) - 1.35);
+      pA.set(-1.12, tcJunctionY, -0.35);
+      pB.set(-1.12, loopBottomY, -0.35);
+      orientSegment(tcWallLeg, pA, pB);
+      pA.set(-0.76, carCableY, -0.35);
+      pB.set(-0.76, loopBottomY, -0.35);
+      orientSegment(tcCarLeg, pA, pB);
+      tcLoop.position.set(-0.94, loopBottomY, -0.35);
     },
   };
 }

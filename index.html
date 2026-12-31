@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <title>Otis #72 Machine — Complete 3D Elevator Simulator (1945–1979)</title>
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
@@ -18,6 +18,15 @@
   <div id="viewport"></div>
 
   <button id="btn-show-hud" class="floating-chip hidden">Show HUD (H)</button>
+
+  <!-- Mobile-Only Slim Top Status Bar (<= 900px) -->
+  <header id="mobile-topbar" class="mobile-only">
+    <div class="mob-status">
+      <strong id="m-floor">1F • IDLE</strong>
+      <span id="m-speed">0 fpm</span>
+    </div>
+    <button id="btn-mob-tour" class="mini-btn">▶ Tour</button>
+  </header>
 
   <div id="tour-banner" class="tour-banner hidden">
     <div class="tour-head">
@@ -35,7 +44,10 @@
     <header class="panel-header">
       <div class="header-top">
         <h1>OTIS #72 MACHINE</h1>
-        <button id="btn-hide-hud" class="mini-btn" title="Hide HUD (H)">H</button>
+        <div class="header-actions">
+          <button id="btn-hide-hud" class="mini-btn desktop-only" title="Hide HUD (H)">H</button>
+          <button id="btn-close-left" class="mini-btn mobile-only" aria-label="Close Controls">✕</button>
+        </div>
       </div>
       <p class="subtitle">1945–1979 DC Gearless • 500 fpm • 2:1 Double-Wrap</p>
     </header>
@@ -64,8 +76,8 @@
       </div>
       <div class="btn-row" style="margin-top:6px;">
         <button id="btn-ins-mode" class="ctrl-btn">INS Mode</button>
-        <button id="btn-ins-up" class="ctrl-btn" disabled>INS ▲</button>
-        <button id="btn-ins-down" class="ctrl-btn" disabled>INS ▼</button>
+        <button id="btn-ins-up" class="ctrl-btn hold-btn" disabled>INS ▲</button>
+        <button id="btn-ins-down" class="ctrl-btn hold-btn" disabled>INS ▼</button>
       </div>
       <div style="margin-top:6px;">
         <button id="btn-safety-reset" class="ctrl-btn" style="width:100%;">Reset Safety / Normal Run</button>
@@ -115,6 +127,11 @@
   </aside>
 
   <aside id="hud-right" class="panel">
+    <div class="sheet-head mobile-only">
+      <strong>Engineering Telemetry</strong>
+      <button id="btn-close-right" class="mini-btn" aria-label="Close Telemetry">✕</button>
+    </div>
+
     <section class="section">
       <h2>Kinematics &amp; #72 Machine</h2>
       <dl class="telemetry">
@@ -167,6 +184,14 @@
       </div>
     </section>
   </aside>
+
+  <!-- Mobile-Only Bottom 4-Tab Navigation Bar (<= 900px) -->
+  <nav id="mobile-nav" class="mobile-only" aria-label="Mobile Navigation">
+    <button id="btn-mob-controls" class="mob-tab"><span>🎛</span>Controls</button>
+    <button id="btn-mob-telemetry" class="mob-tab"><span>📊</span>Telemetry</button>
+    <button id="btn-mob-cam" class="mob-tab"><span>🎥</span>Cam</button>
+    <button id="btn-mob-audio" class="mob-tab"><span>🔊</span>Audio</button>
+  </nav>
 
   <div id="spec-modal" class="modal-overlay hidden">
     <div class="modal-card">
