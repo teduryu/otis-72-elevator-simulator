@@ -150,9 +150,10 @@ export function buildGuideRails(mats, { elev }) {
     'Upper_L7S_Limit'
   );
 
-  // Normal Terminal Slowdown Switches (1LS bottom / 2LS top)
-  const switch1LS = createLimitSwitch(elev.bottomFloorY + 1.25, mats.otisGreenDark, 'Normal_1LS_Switch');
-  const switch2LS = createLimitSwitch(elev.topFloorY - 1.25, mats.otisGreenDark, 'Normal_2LS_Switch');
+  // F-06: Normal Terminal Slowdown Switches (1LS bottom / 2LS top) derived from SSOT (3.5 m)
+  const slowdownDist = SAFETY_HOISTWAY_SPEC.limitsAndComp.normalSlowdownDistance.value;
+  const switch1LS = createLimitSwitch(elev.bottomFloorY + slowdownDist, mats.otisGreenDark, 'Normal_1LS_Switch');
+  const switch2LS = createLimitSwitch(elev.topFloorY - slowdownDist, mats.otisGreenDark, 'Normal_2LS_Switch');
 
   return {
     root,

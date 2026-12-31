@@ -222,12 +222,15 @@ export function buildPitEquipment(mats, { elev }) {
       carBuffer.plungerGroup.position.y = carBuffer.basePlungerY - compM;
       carBuffer.swMat.emissive.setHex(saf && saf.bufferSwitchTripped ? 0xef4444 : 0x000000);
 
+      // F-07: Live Counterweight Otis 2220 plunger compression & 3 in safety switch alert glow
+      const cwtCompM = saf ? (saf.cwtBufferCompressionM ?? 0) : 0;
+      cwtBuffer.plungerGroup.position.y = cwtBuffer.basePlungerY - cwtCompM;
+      cwtBuffer.swMat.emissive.setHex(saf && saf.cwtBufferSwitchTripped ? 0xef4444 : 0x000000);
+
       // Articulated Pit Stop Switch plunger & alert glow
       const pitOpen = Boolean(saf && saf.pitStopOpen);
       pitStopActuator.position.x = pitOpen ? -0.06 : -0.042;
       pitStopBoxMat.emissive.setHex(pitOpen ? 0xef4444 : 0x000000);
-
-      void cwtBuffer;
     },
   };
 }

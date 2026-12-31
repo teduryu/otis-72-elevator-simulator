@@ -115,11 +115,11 @@ test('PR-A1 F-04: Type F Governor electrical OS trips on upward overspeed withou
   assert.equal(sUp.safety.fgcEngaged, false);
   assert.equal(sUp.safety.safetyStringOpen, true);
 
-  // Reset and verify downward mechanical trip (> 600 fpm)
+  // Reset and verify downward mechanical trip (> 600 fpm) through FGC actuation chain (~0.1 s)
   sim.resetSafety();
   sim.mechanics.carY = sim.selector.getFloorY(5);
   sim.mechanics.carV = -3.15; // ~620 fpm downward
-  sim.stepFixed();
+  for (let i = 0; i < 12; i += 1) sim.stepFixed();
   const sDown = sim.getSnapshot();
   assert.equal(sDown.safety.govElectricalTripped, true);
   assert.equal(sDown.safety.govOverspeedDir, -1);

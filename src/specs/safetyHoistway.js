@@ -37,6 +37,15 @@ export const SAFETY_HOISTWAY_SPEC = Object.freeze({
     glassSightGaugeAllowed: spec(false, 'boolean', 'verified', 'CCR Title 8 §3031(k) glass sight gauges prohibited (use dipstick/bayonet)'),
     plungerDiameterEst: spec(0.114, 'm', 'estimated', 'Typical ~4.5 in machined steel plunger for 17 in stroke buffer'),
     cylinderDiameterEst: spec(0.22, 'm', 'estimated', 'Typical ~8.7 in steel oil buffer cylinder OD'),
+    // F-07 / F-08: SSOT pit buffer assembly geometry for dynamic contact height derivation
+    pedestalHeightEst: spec(0.34, 'm', 'estimated', 'Concrete pit buffer pier height above pit floor'),
+    basePlateThicknessEst: spec(0.03, 'm', 'estimated', 'Cast-iron buffer baseplate thickness'),
+    cylinderHeightEst: spec(0.56, 'm', 'estimated', 'Otis 2220 oil cylinder body height (car buffer)'),
+    headThicknessEst: spec(0.045, 'm', 'estimated', 'Cast-iron buffer striker head thickness'),
+    carStrikerBottomOffsetEst: spec(0.3725, 'm', 'estimated', 'Car safety plank striker plate bottom offset below carY'),
+    cwtBufferScaleEst: spec(0.9, 'ratio', 'estimated', 'Counterweight Otis 2220 cylinder scale factor'),
+    cwtStrikerBottomOffsetEst: spec(1.65, 'm', 'estimated', 'Counterweight striker plate bottom offset below counterweightY (frameH/2 + 0.05)'),
+    bottomRunbyMax: spec(inToM(24), 'm', 'verified', 'ASME A17.1 §2.4.2 maximum bottom car/counterweight runby', '24 in'),
   }),
 
   guideRails: Object.freeze({
@@ -61,6 +70,7 @@ export const SAFETY_HOISTWAY_SPEC = Object.freeze({
 
   limitsAndComp: Object.freeze({
     finalLimitOffset: spec(0.3, 'm', 'verified', 'Otis LMCSS manual L7S final limit ~300 mm beyond terminal floor', '12 in'),
+    normalSlowdownDistance: spec(3.5, 'm', 'derived', '500 fpm (2.54 m/s) normal terminal stopping distance at ~1.0 m/s^2 + margin (1LS/2LS)', '11.5 ft'),
     compTieDownMandatorySpeed: spec(fpmToMps(800), 'm/s', 'verified', 'CCR Title 8 §3035(q) mandatory >= 800 fpm (weighted pit sheave at 500 fpm)', '800 fpm'),
   }),
 });

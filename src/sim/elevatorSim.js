@@ -137,6 +137,26 @@ export class ElevatorSimulation {
     this.selector.update(this.mechanics.carY, this.mechanics.carV);
   }
 
+  startCwtBufferTest() {
+    this.safety.setTestMode('CWT_BUFFER_TEST');
+    this.controller.eStop = false;
+    this.controller.resetFaults();
+    this.selector.setTapeBroken(false);
+    this.controller.carCalls.clear();
+    this.controller.hallUpCalls.clear();
+    this.controller.hallDownCalls.clear();
+    this.controller.setRelaysIdle(true);
+    this.controller.phase = 'CWT_BUFFER_TEST';
+    this.door.resetLocks();
+    // Place empty car at 8F and drive upward past 10F so counterweight strikes CWT Otis 2220 buffer
+    this.mechanics.setPassengerLoad(0);
+    this.mechanics.carY = this.selector.getFloorY(8);
+    this.mechanics.carV = 0;
+    this.drive.mgState = 'DELTA_RUN';
+    this.drive.mgRpm = 1800;
+    this.selector.update(this.mechanics.carY, this.mechanics.carV);
+  }
+
   setInspectionMode(enabled) {
     if (enabled) {
       this.safety.setTestMode('INSPECTION');
@@ -166,9 +186,12 @@ export class ElevatorSimulation {
     this.controller.targetFloor = null;
     this.controller.arrivalLanternFloor = null;
     this.controller.arrivalLanternDir = 0;
-    // If car was compressed into pit buffer, lift cleanly back to 1F sill
+    // If car was compressed into pit buffer or overtraveled into CWT buffer, return cleanly to terminal sill
     if (this.mechanics.carY < this.selector.bottomFloorY - 0.1) {
       this.mechanics.carY = this.selector.bottomFloorY;
+      this.mechanics.carV = 0;
+    } else if (this.mechanics.carY > this.selector.getFloorY(this.controller.floors) + 0.1) {
+      this.mechanics.carY = this.selector.getFloorY(this.controller.floors);
       this.mechanics.carV = 0;
     }
     this.selector.update(this.mechanics.carY, this.mechanics.carV);
@@ -189,6 +212,8 @@ export class ElevatorSimulation {
       carV: this.mechanics.carV,
       carA: this.mechanics.carA,
       totalCarMass: this.mechanics.getTotalCarMass(),
+      counterweightY: this.mechanics.getCounterweightY(),
+      counterweightMass: this.mechanics.counterweightMass,
       slackTapeSwitchOpen: this.selector.slackTapeSwitchOpen,
     });
 
@@ -213,6 +238,7 @@ export class ElevatorSimulation {
           selector: this.selector,
           drive: this.drive,
           door: this.door,
+          safety: this.safety,
         });
       }
       dir = this.controller.relays.UP ? 1 : this.controller.relays.DOWN ? -1 : 0;
@@ -248,6 +274,20 @@ export class ElevatorSimulation {
       this.controller.relays.HS = !hit;
       this.controller.relays.SUICIDE = suicideClosed;
       this.controller.phase = hit ? 'BUFFER_STRUCK' : 'BUFFER_APPROACH';
+    } else if (this.safety.testMode === 'CWT_BUFFER_TEST') {
+      mgRunCmd = true;
+      const hit = this.safety.cwtBufferSwitchTripped;
+      dir = hit ? 0 : 1;
+      targetVoltageRatio = hit ? 0 : 1.0;
+      brakeEnergized = !hit;
+      suicideClosed = hit;
+      this.controller.relays.MG = true;
+      this.controller.relays.UP = !hit;
+      this.controller.relays.DOWN = false;
+      this.controller.relays.BK = brakeEnergized;
+      this.controller.relays.HS = !hit;
+      this.controller.relays.SUICIDE = suicideClosed;
+      this.controller.phase = hit ? 'CWT_BUFFER_STRUCK' : 'CWT_BUFFER_APPROACH';
     } else if (this.safety.testMode === 'INSPECTION') {
       // Top-of-Car low-speed Inspection Mode (~75 fpm) gated by GS+DL, E-Stop & safety string
       const doorsSafe = this.door.gateSwitchClosed && this.door.allLandingLocksClosed;
@@ -303,7 +343,8 @@ export class ElevatorSimulation {
       brakeEnergized,
       fgcForceUpN: safetyOut.fgcForceUpN,
       bufferForceUpN: safetyOut.bufferForceUpN,
-      allowBufferTravel: this.safety.testMode === 'BUFFER_TEST',
+      cwtBufferForceDownCarN: safetyOut.cwtBufferForceDownCarN,
+      allowBufferTravel: this.safety.testMode === 'BUFFER_TEST' || this.safety.testMode === 'CWT_BUFFER_TEST',
       govJawClamped: this.safety.govMechanicalTripped,
     });
 

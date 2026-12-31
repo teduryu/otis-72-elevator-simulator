@@ -6,7 +6,7 @@
 
 * **目標**: 1945–1979 年代 Otis #72 ギアレス巻上機設備（500 fpm / 3,500 lb / 2:1 ダブルラップ / Ward-Leonard MG / 69UA / 6850BJ / Type F / Type B FGC / 6970A / 6940A / 2040・TD74）を、物理・電気・安全回路・3D機構・空間音響・実機運転モードの細部まで破綻なく再現する。
 
-* **進捗サマリー**: **5 / 29 完了**（全 5 フェーズ・全 8 PR）
+* **進捗サマリー**: **9 / 29 完了**（全 5 フェーズ・全 8 PR）
 
 ## 1. 実装ミス・漏れを防ぐ 5 つの運用ガードレール
 
@@ -30,7 +30,7 @@
 | Phase / PR | ステータス | テーマ | 主な対象ファイル | 担当 ID | テスト増分目標 | 先行依存 | 
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
 | **PR-A1** | `[x]` DONE | SSOT 統一 & 安全回路接点の厳密化 | `specs/*`, `safetySystem.js`, `door6970.js`, `controller69UA.js`, `roping2to1.js`, `guideRails.js` | `F-01`〜`F-05` | +5 本 | なし | 
-| **PR-A2** | `[ ]` TODO | 1LS/2LS 強制減速・CWT 緩衝器・FGC 作動連鎖 | `safetySystem.js`, `controller69UA.js`, `mechanics.js`, `pitEquipment.js` | `F-06`〜`F-09` | +5 本 | PR-A1 | 
+| **PR-A2** | `[x]` DONE | 1LS/2LS 強制減速・CWT 緩衝器・FGC 作動連鎖 | `safetySystem.js`, `controller69UA.js`, `mechanics.js`, `pitEquipment.js` | `F-06`〜`F-09` | +5 本 | PR-A1 | 
 | **PR-B1** | `[ ]` TODO | 空間音響（Spatial Audio）& 実機サウンド拡充 | `elevatorAudio.js`, `verticalSliceScene.js`, `main.js` | `F-10`〜`F-12` | +4 本 | PR-A1 | 
 | **PR-C1** | `[ ]` TODO | Ward-Leonard & 69UA 実機電気ダイナミクス | `powerControl.js`, `wardLeonard.js`, `controller69UA.js`, `selector6850.js`, `mechanics.js` | `F-13`〜`F-16` | +6 本 | PR-A2 | 
 | **PR-C2** | `[ ]` TODO | トラクションスリップ & 6970A/6940A ドア力学 | `machine72.js`, `mechanics.js`, `door6970.js`, `carLanding.js`, `carSlingAndCab.js` | `F-17`〜`F-20` | +6 本 | PR-A1 | 
@@ -49,10 +49,10 @@
 | `[x]` | **F-03** | PR-A1 | Critical | Sim | ゲートスイッチ（GS）と全 10 階直列 DL の分離 | `door6970.js`, `controller69UA.js`, `elevatorSim.js` | 単一 `interlockClosed` を `gateSwitchClosed`（かご戸 GS）と `landingLocks[0..9]`（全階 6940A 施錠 DL）へ分離し、`GS && every(DL)` で安全回路を評価。 | 
 | `[x]` | **F-04** | PR-A1 | Medium | Sim | Type F 調速機の上昇・下降両方向電気過速（OS） | `safetySystem.js` | `-carV` の下降限定判定を改め、電気過速スイッチ（OS）は `Math.abs(carV)` で上昇・下降両方向トリップ、機械ジョー噛み合いは下降過速に限定。 | 
 | `[x]` | **F-05** | PR-A1 | Medium | Sim | 69UA 保護リレー群・6850BJ TS・張り車スイッチ追加 | `controller69UA.js`, `selector6850.js`, `safetySystem.js` | `P`（Potential）・`B1`（ブレーキ補助）・`PR`（逆相/欠相）・`OL` の $I^2 t$ サーマル遮断ラッチ・6850BJ スラックテープスイッチ `TS`・コンペン/ガバナー張り車スイッチを追加。 | 
-| `[ ]` | **F-06** | PR-A2 | Critical | Sim | 1LS/2LS 強制減速の適正距離化と制御盤接続 | `safetyHoistway.js`, `safetySystem.js`, `controller69UA.js` | 1.25 m（500 fpm で停止不能）を 3.2〜4.0 m へ見直し、`controller69UA.js` 側で 1LS/2LS 作動時の強制減速・速度クランプを実装。 | 
-| `[ ]` | **F-07** | PR-A2 | High | Sim / 3D | 釣合おもり（CWT）側油圧緩衝器の衝突・ランバイ物理 | `safetySystem.js`, `mechanics.js`, `pitEquipment.js` | `void cwtBuffer;` を解消し、最上階オーバートラベル時の CWT ストライカー打撃・圧縮・3 in スイッチ作動・ランバイ検証と 3D プランジャー連動を実装。 | 
-| `[ ]` | **F-08** | PR-A2 | Medium | Sim | 油圧緩衝器の動的接触高・粘性復帰・スイッチラッチ | `safetySystem.js`, `safetyHoistway.js` | `pitFloorY + 1.78` 直書きを台座＋シリンダ＋ストロークから動的導出。復帰を指数粘性減衰（≤ 90 s 規定）＋完全伸長＆手動リセットラッチへ変更。 | 
-| `[ ]` | **F-09** | PR-A2 | High | Sim | Type B FGC の作動連鎖・滑走減速・SOS 分離 | `safetySystem.js`, `mechanics.js` | レリーシングキャリア解放力（300 lb）→リフトロッド遅延→ウェッジ噛み込み→ばね反力滑走（0.3g–1.0g、停止距離 20–68 in 検証）と独立 `sosTripped` をモデル化。 | 
+| `[x]` | **F-06** | PR-A2 | Critical | Sim | 1LS/2LS 強制減速の適正距離化と制御盤接続 | `safetyHoistway.js`, `safetySystem.js`, `controller69UA.js` | 1.25 m（500 fpm で停止不能）を 3.2〜4.0 m へ見直し、`controller69UA.js` 側で 1LS/2LS 作動時の強制減速・速度クランプを実装。 | 
+| `[x]` | **F-07** | PR-A2 | High | Sim / 3D | 釣合おもり（CWT）側油圧緩衝器の衝突・ランバイ物理 | `safetySystem.js`, `mechanics.js`, `pitEquipment.js` | `void cwtBuffer;` を解消し、最上階オーバートラベル時の CWT ストライカー打撃・圧縮・3 in スイッチ作動・ランバイ検証と 3D プランジャー連動を実装。 | 
+| `[x]` | **F-08** | PR-A2 | Medium | Sim | 油圧緩衝器の動的接触高・粘性復帰・スイッチラッチ | `safetySystem.js`, `safetyHoistway.js` | `pitFloorY + 1.78` 直書きを台座＋シリンダ＋ストロークから動的導出。復帰を指数粘性減衰（≤ 90 s 規定）＋完全伸長＆手動リセットラッチへ変更。 | 
+| `[x]` | **F-09** | PR-A2 | High | Sim | Type B FGC の作動連鎖・滑走減速・SOS 分離 | `safetySystem.js`, `mechanics.js` | レリーシングキャリア解放力（300 lb）→リフトロッド遅延→ウェッジ噛み込み→ばね反力滑走（0.3g–1.0g、停止距離 20–68 in 検証）と独立 `sosTripped` をモデル化。 | 
 
 ### Phase B：空間音響・実機サウンドスケープ
 

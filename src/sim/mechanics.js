@@ -85,6 +85,7 @@ export class TractionMechanics {
       brakeEnergized,
       fgcForceUpN = 0,
       bufferForceUpN = 0,
+      cwtBufferForceDownCarN = 0,
       allowBufferTravel = false,
       govJawClamped = false,
     }
@@ -124,7 +125,7 @@ export class TractionMechanics {
 
     const gravForceUp = (this.counterweightMass - totalCarMass) * G_STD;
     const gravTorqueNm = gravForceUp * linearFactor;
-    const safetyTorqueNm = (fgcForceUpN + bufferForceUpN) * linearFactor;
+    const safetyTorqueNm = (fgcForceUpN + bufferForceUpN - cwtBufferForceDownCarN) * linearFactor;
 
     const driveOmega = this.getDriveOmegaRadS();
     const viscousTorqueNm = -12.0 * driveOmega;
@@ -176,7 +177,10 @@ export class TractionMechanics {
     const minY = allowBufferTravel
       ? this.elevations.pitFloorY + 1.348
       : this.elevations.bottomFloorY - overtravelMargin;
-    const maxY = this.elevations.topFloorY + overtravelMargin;
+    // When CWT buffer travel is allowed, car can overtravel upward until CWT buffer hits full 17 in stroke
+    const maxY = allowBufferTravel
+      ? this.elevations.topFloorY + 1.15
+      : this.elevations.topFloorY + overtravelMargin;
     this.carY += this.carV * dt;
     if (this.carY < minY) {
       this.carY = minY;
