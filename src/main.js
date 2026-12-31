@@ -61,9 +61,10 @@ sceneView.setInteractionCallbacks({
       return;
     }
     hoverEl.textContent = label;
-    hoverEl.style.left = `${Math.min(window.innerWidth - 220, Math.max(12, clientX))}px`;
-    hoverEl.style.top = `${Math.max(40, clientY)}px`;
     hoverEl.classList.remove('hidden');
+    const tipW = hoverEl.offsetWidth || 260;
+    hoverEl.style.left = `${Math.min(window.innerWidth - tipW - 20, Math.max(12, clientX))}px`;
+    hoverEl.style.top = `${Math.max(40, clientY)}px`;
   },
 });
 

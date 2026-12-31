@@ -435,6 +435,9 @@ export class TelemetryHud {
     document.getElementById('t-door').textContent = `${d.state} (${crankDeg}°)`;
     document.getElementById('t-lock').textContent = d.interlockClosed ? 'LOCKED (SAFE)' : 'UNLOCKED';
 
+    const estopBtn = document.getElementById('btn-estop');
+    if (estopBtn) estopBtn.classList.toggle('active', Boolean(ctrl.eStop));
+
     if (saf) {
       const isIns = saf.testMode === 'INSPECTION';
       const insModeBtn = document.getElementById('btn-ins-mode');
@@ -444,11 +447,15 @@ export class TelemetryHud {
       if (insUpBtn) insUpBtn.disabled = !isIns;
       if (insDownBtn) insDownBtn.disabled = !isIns;
 
-      const govStatus = saf.govMechanicalTripped
-        ? 'MECH TRIP'
-        : saf.govElectricalTripped
-          ? 'ELEC TRIP'
-          : 'OK';
+      const govStatus = saf.pitStopOpen
+        ? 'PIT STOP'
+        : saf.l7sTripped
+          ? 'L7S LIMIT'
+          : saf.govMechanicalTripped
+            ? 'MECH TRIP'
+            : saf.govElectricalTripped
+              ? 'ELEC TRIP'
+              : 'OK';
       const safEl = document.getElementById('t-safety-mode');
       if (safEl) {
         safEl.textContent = `${saf.testMode} • ${govStatus}`;

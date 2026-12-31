@@ -298,6 +298,15 @@ export class VerticalSliceScene {
     return true;
   }
 
+  _isOpaqueBlocker(obj) {
+    if (!obj || !obj.isMesh || !this._isObjectWorldVisible(obj)) return false;
+    const mat = obj.material;
+    if (Array.isArray(mat)) {
+      return mat.some((m) => m && (!m.transparent || m.opacity >= 0.85));
+    }
+    return Boolean(mat && (!mat.transparent || mat.opacity >= 0.85));
+  }
+
   _setupTouchGestures() {
     const dom = this.renderer.domElement;
     // Prevent iOS Safari native page pinch-zoom from hijacking 3D OrbitControls pinch
@@ -309,6 +318,7 @@ export class VerticalSliceScene {
     // Reusable Raycaster & NDC vector (zero per-event heap allocations)
     const raycaster = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
+    const sceneRoots = [this.machineRoom.root, this.hoistway.root, this.carLanding.root];
     let downX = 0;
     let downY = 0;
     let downTime = 0;
@@ -316,6 +326,7 @@ export class VerticalSliceScene {
     let lastTapX = 0;
     let lastTapY = 0;
     let activePointers = 0;
+    let hadMultiTouch = false;
     let hoveredPayload = null;
 
     const pickInteractiveAt = (clientX, clientY) => {
@@ -325,14 +336,31 @@ export class VerticalSliceScene {
       ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(ndc, this.camera);
+
+      // Fast pre-check against cached interactive meshes
       const hits = raycaster.intersectObjects(this._interactiveMeshes, false);
+      let candidate = null;
       for (let i = 0; i < hits.length; i += 1) {
         const obj = hits[i].object;
         if (this._isObjectWorldVisible(obj) && obj.userData && obj.userData.interactiveType) {
-          return obj.userData;
+          candidate = hits[i];
+          break;
         }
       }
-      return null;
+      if (!candidate) return null;
+
+      // Occlusion check: ensure no opaque solid wall/door stands in front of the control
+      const allHits = raycaster.intersectObjects(sceneRoots, true);
+      const maxAllowedDist = candidate.distance - 0.025;
+      for (let i = 0; i < allHits.length; i += 1) {
+        const h = allHits[i];
+        if (h.distance >= maxAllowedDist) break;
+        if (h.object === candidate.object) break;
+        if (this._isOpaqueBlocker(h.object)) {
+          return null;
+        }
+      }
+      return candidate.object.userData;
     };
 
     const focusAtClientPoint = (clientX, clientY) => {
@@ -340,8 +368,7 @@ export class VerticalSliceScene {
       ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(ndc, this.camera);
-      const targets = [this.machineRoom.root, this.hoistway.root, this.carLanding.root];
-      const hits = raycaster.intersectObjects(targets, true);
+      const hits = raycaster.intersectObjects(sceneRoots, true);
       if (hits.length > 0) {
         const hitPt = hits[0].point.clone();
         const viewDir = this.camera.position.clone().sub(this.controls.target).normalize();
@@ -369,28 +396,34 @@ export class VerticalSliceScene {
       if (this._onInteract) this._onInteract(payload, phase);
     };
 
+    // Capture-phase pointerdown intercepts momentary hold buttons BEFORE OrbitControls starts a drag
     dom.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       activePointers += 1;
-      if (activePointers === 1) {
-        downX = e.clientX;
-        downY = e.clientY;
-        downTime = performance.now();
-        // Momentary hold-to-run TOC inspection buttons engage immediately on press
-        const hit = pickInteractiveAt(e.clientX, e.clientY);
-        if (hit && (hit.interactiveType === 'insUp' || hit.interactiveType === 'insDown')) {
-          this._activeHoldPayload = hit;
-          this.controls.enabled = false;
-          if (this._onInteract) this._onInteract(hit, 'down');
-        }
-      } else if (this._activeHoldPayload) {
-        releaseActiveHold('cancel');
+      if (activePointers > 1) {
+        hadMultiTouch = true;
+        if (this._activeHoldPayload) releaseActiveHold('cancel');
+        return;
       }
-    });
+      hadMultiTouch = false;
+      downX = e.clientX;
+      downY = e.clientY;
+      downTime = performance.now();
+
+      const hit = pickInteractiveAt(e.clientX, e.clientY);
+      if (hit && (hit.interactiveType === 'insUp' || hit.interactiveType === 'insDown')) {
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        this._activeHoldPayload = hit;
+        this.controls.enabled = false;
+        if (this._onInteract) this._onInteract(hit, 'down');
+      }
+    }, { capture: true });
 
     dom.addEventListener('pointerup', (e) => {
-      const wasSingle = activePointers === 1;
+      const wasSingle = activePointers === 1 && !hadMultiTouch;
       activePointers = Math.max(0, activePointers - 1);
+      if (activePointers === 0) hadMultiTouch = false;
 
       if (this._activeHoldPayload) {
         releaseActiveHold('up');
@@ -425,13 +458,22 @@ export class VerticalSliceScene {
       }
     });
 
+    // Global release safety net so momentary INS jog never sticks if released outside canvas
+    window.addEventListener('pointerup', () => {
+      if (this._activeHoldPayload) {
+        activePointers = 0;
+        hadMultiTouch = false;
+        releaseActiveHold('up');
+      }
+    });
+
     dom.addEventListener('pointercancel', () => {
       activePointers = Math.max(0, activePointers - 1);
+      if (activePointers === 0) hadMultiTouch = false;
       releaseActiveHold('cancel');
     });
 
     dom.addEventListener('pointerleave', () => {
-      releaseActiveHold('cancel');
       if (hoveredPayload !== null) {
         hoveredPayload = null;
         dom.style.cursor = '';
