@@ -112,7 +112,10 @@ function animate(now) {
       reportViewportError('3D描画の更新中にエラーが発生しました', err);
     }
   }
-  audio.update(snap);
+  const listener = sceneView && typeof sceneView.getAudioListener === 'function'
+    ? sceneView.getAudioListener()
+    : null;
+  audio.update(snap, listener);
   hud.update(snap);
 }
 
