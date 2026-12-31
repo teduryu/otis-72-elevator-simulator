@@ -49,7 +49,6 @@ export function buildController69UA(mats, { mrY }) {
   const panelW = ctrl.cabinetWidthEst.value; // along Z
   const frameD = ctrl.cabinetDepthEst.value; // along X
 
-  // Open angle-iron steel frame uprights & crossbars
   const postGeo = new THREE.BoxGeometry(0.045, panelH, 0.045);
   for (const sx of [-frameD / 2, frameD / 2]) {
     for (const sz of [-panelW / 2, panelW / 2]) {
@@ -59,13 +58,13 @@ export function buildController69UA(mats, { mrY }) {
     }
   }
 
-  // Two dark slate / ebony-asbestos insulating panels mounted on the -X (front) face
-  const upperSlate = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.84, panelW - 0.06), mats.slatePanel);
-  upperSlate.position.set(-frameD / 2 + 0.03, 1.56, 0);
+  // Two dark slate / ebony-asbestos insulating panels aligned cleanly behind both contactor rows
+  const upperSlate = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.96, panelW - 0.06), mats.slatePanel);
+  upperSlate.position.set(-frameD / 2 + 0.03, 1.48, 0);
   root.add(upperSlate);
 
-  const lowerSlate = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.84, panelW - 0.06), mats.slatePanel);
-  lowerSlate.position.set(-frameD / 2 + 0.03, 0.66, 0);
+  const lowerSlate = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.72, panelW - 0.06), mats.slatePanel);
+  lowerSlate.position.set(-frameD / 2 + 0.03, 0.58, 0);
   root.add(lowerSlate);
 
   // Rear cast-iron grid resistor banks (field-weakening & starting resistance)
@@ -82,7 +81,6 @@ export function buildController69UA(mats, { mrY }) {
     root.add(rod);
   }
 
-  // 10 Articulated Otis 6830-Series Contactors (127 x 252 x 148 mm)
   const cw = ctrl.contactorWidth.value; // 0.127 m along Z
   const ch = ctrl.contactorHeight.value; // 0.252 m along Y
   const cd = ctrl.contactorDepth.value; // 0.148 m along X
@@ -92,8 +90,8 @@ export function buildController69UA(mats, { mrY }) {
   const prevState = {};
   const arcTimers = {};
 
-  // Shared arc point light positioned at front of panel
-  const arcLight = new THREE.PointLight(0x7dd3fc, 0, 2.4);
+  // Shared arc point light (physical candela scale for vivid blue-white DC arc)
+  const arcLight = new THREE.PointLight(0x7dd3fc, 0, 2.8);
   arcLight.position.set(-frameD / 2 - 0.22, 1.3, 0);
   root.add(arcLight);
 
@@ -101,27 +99,23 @@ export function buildController69UA(mats, { mrY }) {
     const col = i % 5;
     const row = Math.floor(i / 5);
     const cz = -0.44 + col * 0.22;
-    const cy = row === 0 ? 1.62 : 1.18;
+    const cy = row === 0 ? 1.7 : 1.24;
 
     const unit = new THREE.Group();
     unit.position.set(-frameD / 2, cy, cz);
 
-    // Steel mounting baseplate
     const base = new THREE.Mesh(new THREE.BoxGeometry(0.02, ch, cw), mats.darkSteel);
     unit.add(base);
 
-    // Electromagnetic operating coil (copper-wound bobbin)
     const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.08, 16), mats.coilCopperWrap);
     coil.rotation.z = Math.PI / 2;
     coil.position.set(-0.055, -0.055, 0);
     unit.add(coil);
 
-    // Arc chute hood (bakelite / asbestos-cement blowout chute at top)
     const chute = new THREE.Mesh(new THREE.BoxGeometry(cd * 0.72, 0.075, cw * 0.65), mats.bakelite);
     chute.position.set(-cd * 0.42, 0.072, 0);
     unit.add(chute);
 
-    // Pivoting Clapper Armature + 4.19 in Copper Movable Contact Finger (153AG6)
     const clapperPivot = new THREE.Group();
     clapperPivot.position.set(-0.03, -0.095, 0);
 
@@ -135,7 +129,6 @@ export function buildController69UA(mats, { mrY }) {
 
     unit.add(clapperPivot);
 
-    // Glowing DC switching arc spark sphere (hidden unless opening under load)
     const arcMat = new THREE.MeshBasicMaterial({
       color: 0xa5f3fc,
       transparent: true,
@@ -145,7 +138,6 @@ export function buildController69UA(mats, { mrY }) {
     arcMesh.position.set(-0.09, 0.072, 0);
     unit.add(arcMesh);
 
-    // Crisp engraved tag above contactor + status indicator jewel
     const tagMat = new THREE.MeshBasicMaterial({ map: createLabelTexture(item.label) });
     const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.032), tagMat);
     tag.rotation.y = -Math.PI / 2;
@@ -163,13 +155,13 @@ export function buildController69UA(mats, { mrY }) {
     arcTimers[item.key] = 0;
   });
 
-  let lastTimeS = 0;
+  let lastSimTime = 0;
 
   return {
     root,
     update(snap) {
-      const dt = Math.max(0, Math.min(0.1, snap.timeS - lastTimeS));
-      lastTimeS = snap.timeS;
+      const dt = Math.max(0, Math.min(0.1, snap.simTime - lastSimTime));
+      lastSimTime = snap.simTime;
       const relays = snap.controller.relays;
 
       let strongestArc = 0;
@@ -181,9 +173,8 @@ export function buildController69UA(mats, { mrY }) {
         const on = Boolean(relays[key]);
         const c = contactors[key];
 
-        // Trigger brief 110 ms blue-white DC arc flash when a contactor opens (or heavy coil closes)
         if (prevState[key] && !on) {
-          arcTimers[key] = 0.11;
+          arcTimers[key] = 0.13;
         }
         prevState[key] = on;
 
@@ -191,21 +182,17 @@ export function buildController69UA(mats, { mrY }) {
           arcTimers[key] = Math.max(0, arcTimers[key] - dt);
         }
 
-        // Physical clapper snap: pulled tight against slate when ON, tilted outward 16° when OFF
         c.clapperPivot.rotation.z = on ? -0.02 : 0.28;
 
-        // Status jewel glow
         if (key === 'SUICIDE') {
           c.jewelMat.emissive.setHex(on ? 0xd97706 : 0x000000);
         } else {
           c.jewelMat.emissive.setHex(on ? 0x22c55e : 0x000000);
         }
 
-        // Arc flash rendering
-        const arcIntensity = arcTimers[key] / 0.11;
+        const arcIntensity = arcTimers[key] / 0.13;
         c.arcMat.opacity = arcIntensity * 0.95;
-        const scale = 0.6 + arcIntensity * 1.1;
-        c.arcMesh.scale.setScalar(scale);
+        c.arcMesh.scale.setScalar(0.6 + arcIntensity * 1.15);
         if (arcIntensity > strongestArc) {
           strongestArc = arcIntensity;
           arcY = c.worldY;
@@ -213,7 +200,7 @@ export function buildController69UA(mats, { mrY }) {
         }
       }
 
-      arcLight.intensity = strongestArc * 3.2;
+      arcLight.intensity = strongestArc * 12.0;
       arcLight.position.set(-frameD / 2 - 0.18, arcY, arcZ);
     },
   };

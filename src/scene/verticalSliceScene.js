@@ -17,7 +17,8 @@ export class VerticalSliceScene {
   constructor(container) {
     this.container = container;
     this.elev = computeBuildingElevations(BUILDING_SPEC);
-    this.cameraMode = 'cutaway';
+    this.cameraMode = 'machine';
+    this._lastFollowCarY = this.elev.bottomFloorY;
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0c1015);
@@ -64,7 +65,6 @@ export class VerticalSliceScene {
     const w = BUILDING_SPEC.hoistwayWidthX.value;
     const d = BUILDING_SPEC.hoistwayDepthZ.value;
 
-    // Pit floor (Y = 0)
     const pitFloor = new THREE.Mesh(
       new THREE.BoxGeometry(w + 0.6, 0.2, d + 0.6),
       new THREE.MeshStandardMaterial({ color: 0x2a313a, roughness: 0.9 })
@@ -72,7 +72,6 @@ export class VerticalSliceScene {
     pitFloor.position.set(0, -0.1, 0);
     this.scene.add(pitFloor);
 
-    // Cutaway hoistway shaft outline
     const shaftBox = new THREE.LineSegments(
       new THREE.EdgesGeometry(new THREE.BoxGeometry(w, this.elev.machineRoomFloorY, d)),
       new THREE.LineBasicMaterial({ color: 0x3b4d61, transparent: true, opacity: 0.5 })
@@ -80,7 +79,6 @@ export class VerticalSliceScene {
     shaftBox.position.set(0, this.elev.machineRoomFloorY / 2, 0);
     this.scene.add(shaftBox);
 
-    // Floor slabs (1F..10F)
     const slabMat = new THREE.MeshStandardMaterial({ color: 0x232c36, transparent: true, opacity: 0.45 });
     for (let i = 0; i < this.elev.floorElevations.length; i += 1) {
       const y = this.elev.floorElevations[i];
@@ -89,7 +87,6 @@ export class VerticalSliceScene {
       this.scene.add(landing);
     }
 
-    // Car T-section guide rails (±X)
     const railMat = new THREE.MeshStandardMaterial({ color: 0x8ea0b2, metalness: 0.75, roughness: 0.35 });
     const railH = this.elev.machineRoomFloorY - 0.2;
     const carRailX = CAR_LANDING_SPEC.cab.interiorWidthXEst.value / 2 + 0.14;
@@ -99,7 +96,6 @@ export class VerticalSliceScene {
       this.scene.add(rail);
     }
 
-    // Pit Otis 2220 Oil Buffers (Car & Counterweight)
     const bufH = SAFETY_HOISTWAY_SPEC.oilBuffer.minStroke500fpm.value + 0.65;
     const bufMat = new THREE.MeshStandardMaterial({ color: 0x2f5a45, metalness: 0.3, roughness: 0.6 });
     const carBuf = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, bufH, 16), bufMat);
@@ -117,11 +113,9 @@ export class VerticalSliceScene {
     const h = cab.interiorHeightYEst.value;
     const d = cab.interiorDepthZEst.value;
 
-    // Car Group (origin at car floor sill Y)
     this.carGroup = new THREE.Group();
     this.carGroup.position.set(0, this.elev.bottomFloorY, 0);
 
-    // Translucent cab shell
     const cabMat = new THREE.MeshStandardMaterial({
       color: 0xc2b28f,
       transparent: true,
@@ -132,7 +126,6 @@ export class VerticalSliceScene {
     cabMesh.position.y = h / 2;
     this.carGroup.add(cabMesh);
 
-    // Car Sling (Crosshead, Safety Plank)
     const slingMat = new THREE.MeshStandardMaterial({ color: 0x4b5c6e, metalness: 0.6, roughness: 0.45 });
     const crosshead = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.18, 0.28), slingMat);
     crosshead.position.y = h + 0.15;
@@ -142,14 +135,12 @@ export class VerticalSliceScene {
     safetyPlank.position.y = -0.18;
     this.carGroup.add(safetyPlank);
 
-    // 2:1 Crosshead Sheave
     const rCross = cab.crossheadSheaveDiameterEst.value / 2;
     this.crossheadSheave = new THREE.Mesh(new THREE.CylinderGeometry(rCross, rCross, 0.18, 24), slingMat);
     this.crossheadSheave.rotation.z = Math.PI / 2;
     this.crossheadSheave.position.set(0, h + 0.42, 0);
     this.carGroup.add(this.crossheadSheave);
 
-    // Center-opening 6970A Car Doors (+Z face)
     const doorW = CAR_LANDING_SPEC.doorOperator.clearOpeningWidth.value / 2;
     const doorH = CAR_LANDING_SPEC.doorOperator.clearOpeningHeight.value;
     const doorMat = new THREE.MeshStandardMaterial({ color: 0x8c9aa8, metalness: 0.65, roughness: 0.35 });
@@ -159,7 +150,6 @@ export class VerticalSliceScene {
     this.doorRight.position.set(doorW / 2, doorH / 2, d / 2 + 0.04);
     this.carGroup.add(this.doorLeft, this.doorRight);
 
-    // 6970A Harmonic Crank Arm on car top
     this.doorCrankPivot = new THREE.Group();
     this.doorCrankPivot.position.set(0, h + 0.18, d / 2 - 0.12);
     const crankArm = new THREE.Mesh(
@@ -172,7 +162,6 @@ export class VerticalSliceScene {
 
     this.scene.add(this.carGroup);
 
-    // Counterweight (-Z rear of shaft)
     this.cwtGroup = new THREE.Group();
     const cwtMesh = new THREE.Mesh(
       new THREE.BoxGeometry(1.35, 3.1, 0.24),
@@ -186,7 +175,8 @@ export class VerticalSliceScene {
   _buildDynamicRopes() {
     const ropeMat = new THREE.LineBasicMaterial({ color: 0xcbd5e1 });
     this.ropeGeo = new THREE.BufferGeometry();
-    const positions = new Float32Array(6 * 3);
+    // 9 control points wrapping tangentially over #72 Drive Sheave & Secondary Sheave rims
+    const positions = new Float32Array(9 * 3);
     this.ropeGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     this.ropeLine = new THREE.Line(this.ropeGeo, ropeMat);
     this.scene.add(this.ropeLine);
@@ -199,6 +189,10 @@ export class VerticalSliceScene {
     if (mode === 'cutaway') {
       this.camera.position.set(22, this.elev.travel * 0.62, 28);
       this.controls.target.set(0, this.elev.travel * 0.55, 0);
+    } else if (mode === 'follow') {
+      this._lastFollowCarY = carY;
+      this.controls.target.set(0, carY + 1.4, 0);
+      this.camera.position.set(4.8, carY + 2.3, 6.2);
     } else if (mode === 'machine') {
       this.camera.position.set(2.9, mrY + 2.35, 3.55);
       this.controls.target.set(0, mrY + 0.88, -0.15);
@@ -228,33 +222,35 @@ export class VerticalSliceScene {
     const m = snap.mechanics;
     const d = snap.door;
 
-    // Car & Counterweight
     this.carGroup.position.y = m.carY;
     this.cwtGroup.position.y = m.counterweightY;
     this.crossheadSheave.rotation.x = m.crossheadSheaveAngleRad;
 
-    // 6970A Center-Opening Doors & Harmonic Crank
     const halfW = CAR_LANDING_SPEC.doorOperator.clearOpeningWidth.value / 4;
     this.doorLeft.position.x = -halfW - d.panelOffsetM;
     this.doorRight.position.x = halfW + d.panelOffsetM;
     this.doorCrankPivot.rotation.z = -d.crankAngleRad;
 
-    // High-Detail Phase 2 Machine Room Assembly (#72, MG, 69UA, 6850BJ, Type F)
     this.machineRoom.update(snap);
 
-    // Dynamic 2:1 Hoist Rope Path synced to exact #72 Drive & Secondary Sheave centers
+    // Dynamic 2:1 Hoist Rope wrapping tangentially over #72 Drive & Secondary Sheave rims
     const drvP = this.machineRoom.driveWorldPos;
+    const rD = this.machineRoom.driveRadius;
     const secP = this.machineRoom.secWorldPos;
+    const rS = this.machineRoom.secRadius;
     const carTopY = m.carY + CAR_LANDING_SPEC.cab.interiorHeightYEst.value + 0.42;
     const cwtTopY = m.counterweightY + 1.55;
     const pos = this.ropeGeo.attributes.position.array;
     const pts = [
-      [0.3, this.elev.machineRoomFloorY - 0.3, 0.2],
-      [0.0, carTopY, 0.0],
-      [drvP.x, drvP.y, drvP.z],
-      [secP.x, secP.y, secP.z],
+      [0.25, this.elev.machineRoomFloorY - 0.3, 0.18],
+      [0.0, carTopY, 0.12],
+      [drvP.x, drvP.y, drvP.z + rD],
+      [drvP.x, drvP.y + rD, drvP.z],
+      [drvP.x, drvP.y, drvP.z - rD],
+      [secP.x, secP.y - rS, secP.z],
+      [secP.x, secP.y, secP.z - rS],
       [0.0, cwtTopY, -0.92],
-      [0.3, this.elev.machineRoomFloorY - 0.3, -0.92],
+      [0.25, this.elev.machineRoomFloorY - 0.3, -0.92],
     ];
     for (let i = 0; i < pts.length; i += 1) {
       pos[i * 3] = pts[i][0];
@@ -263,10 +259,12 @@ export class VerticalSliceScene {
     }
     this.ropeGeo.attributes.position.needsUpdate = true;
 
+    // Delta-Y follow tracking preserves user OrbitControls rotation & zoom around the moving car
     if (this.cameraMode === 'follow') {
-      const targetY = m.carY + 1.4;
-      this.controls.target.set(0, targetY, 0);
-      this.camera.position.set(4.8, targetY + 0.9, 6.2);
+      const deltaY = m.carY - this._lastFollowCarY;
+      this.camera.position.y += deltaY;
+      this.controls.target.y += deltaY;
+      this._lastFollowCarY = m.carY;
     }
 
     this.controls.update();

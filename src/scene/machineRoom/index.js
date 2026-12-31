@@ -29,6 +29,15 @@ export function buildMachineRoomAssembly({ elev }) {
   floorSlab.position.set(0, mrY - slabT / 2, 0);
   root.add(floorSlab);
 
+  // Dark recessed floor-slot insert inside the rope cutout curb
+  const slotVoid = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.48, 1.12),
+    new THREE.MeshBasicMaterial({ color: 0x070a0e })
+  );
+  slotVoid.rotation.x = -Math.PI / 2;
+  slotVoid.position.set(-0.44, mrY + 0.004, -0.24);
+  root.add(slotVoid);
+
   // Twin steel structural I-beams supporting the 12,000 lb Otis #72 Machine
   for (const bz of [-0.72, 0.32]) {
     const beam = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.24, 0.14), mats.darkSteel);
@@ -50,7 +59,7 @@ export function buildMachineRoomAssembly({ elev }) {
     root.add(curb);
   }
 
-  // Overhead Industrial Enamel Pendant Lamps (2 warm work lights)
+  // Overhead Industrial Enamel Pendant Lamps (2 warm work lights, physical candela scale)
   const ceilY = elev.machineRoomCeilingY;
   const lampGlow = new THREE.MeshBasicMaterial({ color: 0xfff3d6 });
   for (const [lx, lz] of [[-0.6, 0.3], [1.1, -0.2]]) {
@@ -66,7 +75,7 @@ export function buildMachineRoomAssembly({ elev }) {
     bulb.position.set(lx, ceilY - 0.54, lz);
     root.add(bulb);
 
-    const pt = new THREE.PointLight(0xffe6bd, 2.6, 12);
+    const pt = new THREE.PointLight(0xffe6bd, 14.0, 14);
     pt.position.set(lx, ceilY - 0.62, lz);
     root.add(pt);
   }
@@ -83,7 +92,9 @@ export function buildMachineRoomAssembly({ elev }) {
   return {
     root,
     driveWorldPos: otis72.driveWorldPos,
+    driveRadius: otis72.driveRadius,
     secWorldPos: otis72.secWorldPos,
+    secRadius: otis72.secRadius,
     update(snap) {
       otis72.update(snap);
       mgSet.update(snap);

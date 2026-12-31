@@ -16,7 +16,6 @@ export function buildMgSet(mats, { mrY }) {
   const bedH = 0.16;
   const shaftY = 0.48;
 
-  // Rubber vibration isolation pads under common cast-iron bedplate
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const pad = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.18), mats.carbonBrush);
@@ -25,7 +24,6 @@ export function buildMgSet(mats, { mrY }) {
     }
   }
 
-  // Heavy cast-iron common bedplate
   const bed = new THREE.Mesh(new THREE.BoxGeometry(bedW, bedH, bedL), mats.castIron);
   bed.position.y = 0.035 + bedH / 2;
   root.add(bed);
@@ -37,7 +35,6 @@ export function buildMgSet(mats, { mrY }) {
   acBody.rotation.x = Math.PI / 2;
   acGroup.add(acBody);
 
-  // Axial cooling fins around AC motor housing
   for (let f = 0; f < 16; f += 1) {
     const ang = (f / 16) * Math.PI * 2;
     const fin = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.03, 0.48), mats.otisGreenDark);
@@ -45,7 +42,6 @@ export function buildMgSet(mats, { mrY }) {
     fin.rotation.z = ang;
     acGroup.add(fin);
   }
-  // Conduit terminal box on side (+X)
   const acTerm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.14, 0.14), mats.castIron);
   acTerm.position.set(0.26, 0.05, 0);
   acGroup.add(acTerm);
@@ -58,13 +54,11 @@ export function buildMgSet(mats, { mrY }) {
   genYoke.rotation.x = Math.PI / 2;
   genGroup.add(genYoke);
 
-  // End bells & open brush-inspection window housing
   const endBell = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.16, 24), mats.otisGreenDark);
   endBell.rotation.x = Math.PI / 2;
   endBell.position.z = 0.32;
   genGroup.add(endBell);
 
-  // Heavy copper busbar terminal block on top of generator
   const busBase = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.04, 0.18), mats.bakelite);
   busBase.position.set(0, 0.285, 0);
   genGroup.add(busBase);
@@ -83,7 +77,6 @@ export function buildMgSet(mats, { mrY }) {
   excGroup.add(excBody);
   root.add(excGroup);
 
-  // Mounting feet connecting all 3 machines to bedplate
   for (const zPos of [-0.54, 0.12, 0.66]) {
     const foot = new THREE.Mesh(new THREE.BoxGeometry(0.42, shaftY - bedH - 0.16, 0.28), mats.otisGreenDark);
     foot.position.set(0, bedH + 0.035 + (shaftY - bedH - 0.16) / 2, zPos);
@@ -99,7 +92,6 @@ export function buildMgSet(mats, { mrY }) {
   mainShaft.rotation.x = Math.PI / 2;
   rotorGroup.add(mainShaft);
 
-  // Flanged flexible shaft couplings between AC motor <-> DC gen <-> Exciter
   for (const cz of [-0.21, 0.48]) {
     const coup = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.105, 0.07, 20), mats.darkSteel);
     coup.rotation.x = Math.PI / 2;
@@ -107,7 +99,6 @@ export function buildMgSet(mats, { mrY }) {
     rotorGroup.add(coup);
   }
 
-  // Visible Generator Copper Commutator & End-Shaft Cooling Fan
   const genComm = new THREE.Mesh(new THREE.CylinderGeometry(0.125, 0.125, 0.11, 28), mats.commutator);
   genComm.rotation.x = Math.PI / 2;
   genComm.position.z = 0.4;
@@ -120,7 +111,6 @@ export function buildMgSet(mats, { mrY }) {
     rotorGroup.add(blade);
   }
 
-  // Subtle status indicator light for MG running / Y-Delta start
   const mgGlowMat = new THREE.MeshStandardMaterial({
     color: 0x203528,
     emissive: 0x000000,
@@ -136,9 +126,9 @@ export function buildMgSet(mats, { mrY }) {
       const drv = snap.drive;
       rotorGroup.rotation.z = drv.mgShaftAngleRad;
 
-      if (drv.mgState === 'RUNNING') {
+      if (drv.mgState === 'DELTA_RUN') {
         mgGlowMat.emissive.setHex(0x1fd17a);
-      } else if (drv.mgState === 'STARTING_WYE' || drv.mgState === 'STARTING_DELTA') {
+      } else if (drv.mgState === 'WYE_START') {
         mgGlowMat.emissive.setHex(0xf59e0b);
       } else {
         mgGlowMat.emissive.setHex(0x000000);
