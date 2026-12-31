@@ -25,31 +25,34 @@ const HW_MODULES = [
   'index.js',
 ];
 
-test('Phase 2 Machine Room: all 7 modular 3D builders exist and stay decoupled from src/sim/', () => {
-  for (const file of MR_MODULES) {
-    const fullPath = path.join(MR_DIR, file);
-    assert.ok(fs.existsSync(fullPath), `Missing Phase 2 module: ${file}`);
-    const content = fs.readFileSync(fullPath, 'utf8');
-    assert.ok(
-      !/from\s+['"][^'"]*\/sim\//.test(content),
-      `Architecture violation: src/scene/machineRoom/${file} must not import src/sim/ directly (consume snapshots only)`
-    );
+const CL_DIR = path.resolve(process.cwd(), 'src/scene/carLanding');
+const CL_MODULES = [
+  'carSlingAndCab.js',
+  'door6970A.js',
+  'landingFixtures.js',
+  'index.js',
+];
+
+test('Phase 2–4 Scene Modules: all 17 modular 3D builders exist and stay decoupled from src/sim/', () => {
+  const groups = [
+    ['machineRoom', MR_DIR, MR_MODULES],
+    ['hoistway', HW_DIR, HW_MODULES],
+    ['carLanding', CL_DIR, CL_MODULES],
+  ];
+  for (const [label, dir, files] of groups) {
+    for (const file of files) {
+      const fullPath = path.join(dir, file);
+      assert.ok(fs.existsSync(fullPath), `Missing ${label} module: ${file}`);
+      const content = fs.readFileSync(fullPath, 'utf8');
+      assert.ok(
+        !/from\s+['"][^'"]*\/sim\//.test(content),
+        `Architecture violation: src/scene/${label}/${file} must not import src/sim/ directly`
+      );
+    }
   }
 });
 
-test('Phase 3 Hoistway & Pit: all 6 modular 3D builders exist and stay decoupled from src/sim/', () => {
-  for (const file of HW_MODULES) {
-    const fullPath = path.join(HW_DIR, file);
-    assert.ok(fs.existsSync(fullPath), `Missing Phase 3 module: ${file}`);
-    const content = fs.readFileSync(fullPath, 'utf8');
-    assert.ok(
-      !/from\s+['"][^'"]*\/sim\//.test(content),
-      `Architecture violation: src/scene/hoistway/${file} must not import src/sim/ directly (consume snapshots only)`
-    );
-  }
-});
-
-test('Phase 2 & 3 SSOT Grounding: #72 Machine, ISO T-Rails, Otis 2220 Buffers & 2:1 Roping derive from src/specs/', () => {
+test('Phase 2–4 SSOT Grounding: #72 Machine, ISO T-Rails, Otis 2220, 6261C, 6970A & 2040/TD74 derive from src/specs/', () => {
   const m72 = fs.readFileSync(path.join(MR_DIR, 'otis72Machine.js'), 'utf8');
   for (const token of [
     'driveSheaveDiameter',
@@ -73,18 +76,30 @@ test('Phase 2 & 3 SSOT Grounding: #72 Machine, ISO T-Rails, Otis 2220 Buffers & 
 
   const roping = fs.readFileSync(path.join(HW_DIR, 'roping2to1.js'), 'utf8');
   assert.ok(roping.includes('hoistRopeCount') && roping.includes('ropeTravelM'));
+
+  const car = fs.readFileSync(path.join(CL_DIR, 'carSlingAndCab.js'), 'utf8');
+  assert.ok(car.includes('wheelDiameterUS') && car.includes('rollerGuideAngleRad'));
+
+  const door = fs.readFileSync(path.join(CL_DIR, 'door6970A.js'), 'utf8');
+  assert.ok(door.includes('hangerRollerOD') && door.includes('crankAngleRad') && door.includes('vaneEngaged'));
+
+  const landing = fs.readFileSync(path.join(CL_DIR, 'landingFixtures.js'), 'utf8');
+  assert.ok(landing.includes('spiratorCloserDiameter') && landing.includes('touchTubeHeight') && landing.includes('interlockClosed'));
 });
 
-test('Snapshot Contract Guardrail: all Phase 2 & 3 scene modules reference only valid ElevatorSimulation snapshot keys', () => {
+test('Snapshot Contract Guardrail: all Phase 2–4 scene modules reference only valid ElevatorSimulation snapshot keys', () => {
   const sim = new ElevatorSimulation();
   const snap = sim.getSnapshot();
   assert.equal(typeof snap.simTime, 'number');
   assert.equal(typeof snap.mechanics.driveRpm, 'number');
   assert.equal(typeof snap.mechanics.ropeTravelM, 'number');
+  assert.equal(typeof snap.mechanics.rollerGuideAngleRad, 'number');
+  assert.equal(typeof snap.door.vaneEngaged, 'boolean');
 
   const allFiles = [
     ...MR_MODULES.map((f) => path.join(MR_DIR, f)),
     ...HW_MODULES.map((f) => path.join(HW_DIR, f)),
+    ...CL_MODULES.map((f) => path.join(CL_DIR, f)),
   ];
   for (const fullPath of allFiles) {
     const content = fs.readFileSync(fullPath, 'utf8');
