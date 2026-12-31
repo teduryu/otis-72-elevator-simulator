@@ -1,15 +1,18 @@
-import { BUILDING_SPEC } from '../specs/index.js';
+import { BUILDING_SPEC, POWER_CONTROL_SPEC } from '../specs/index.js';
 
 /**
  * Otis 69UA / UCL Electromechanical Relay Logic Controller + 2040/TD74 Touch Call Registry.
  * Upper panel: MG, UP, DOWN, BK, HS, ACCEL_1..4, SUICIDE
  * Lower panel: Y, DELTA, DO, DC, LU, LD, SF, DL, OL
+ * Protection & auxiliary contacts (PR-A1): GS, P, B1, PR, TS + I^2*t thermal OL latch
  * Strictly Three.js-independent.
  */
 export class Controller69UA {
   constructor() {
     this.floors = BUILDING_SPEC.floors.value;
     this.ratedSpeed = BUILDING_SPEC.ratedSpeed.value; // 2.54 m/s (500 fpm)
+    this.olPickupCurrentA = POWER_CONTROL_SPEC.controller.overloadTripCurrent.value; // 270 A
+    this.olThermalLimitI2t = POWER_CONTROL_SPEC.controller.overloadThermalLimitI2t.value; // 18000 A^2*s
 
     // Otis 2040/TD74 cold-cathode Electronic Touch Button call latches
     this.carCalls = new Set();
@@ -21,6 +24,11 @@ export class Controller69UA {
     this.travelDir = 0; // +1 UP, -1 DOWN, 0 IDLE
     this.phase = 'IDLE'; // 'IDLE' | 'WAIT_MG' | 'CLOSE_DOOR' | 'ACCEL' | 'CRUISE' | 'DECEL' | 'LEVELING' | 'STOPPED_DOOR'
     this.eStop = false;
+
+    // F-05: Latched thermal overload (I^2*t) and 3-phase reversal / open-phase protection
+    this.phaseFault = false;
+    this.overloadThermalEnergy = 0;
+    this.overloadTripped = false;
 
     // Physical relay states (drives 3D upper & lower 69UA slate panel contactors)
     this.relays = {
@@ -44,8 +52,15 @@ export class Controller69UA {
       LU: false, // 6850BJ Up-Leveling relay
       LD: false, // 6850BJ Down-Leveling relay
       SF: true, // Safety String relay (true = intact)
-      DL: true, // 6940A Door Interlock relay (true = all doors locked)
-      OL: false, // Armature Overload / Current-Limit relay
+      DL: true, // 6940A Hoistway Door Interlock series relay (true = all 10 landings locked)
+      OL: false, // Armature Overload / Thermal Trip relay
+
+      // PR-A1 (F-03 / F-05): Separated Gate Switch & 69UA protection relays
+      GS: true, // Car Gate Switch (true = car door closed)
+      P: true, // Potential Switch (true = control power & safety string intact)
+      B1: false, // Brake Auxiliary / Holding Resistor relay (true = brake in holding stage)
+      PR: true, // Phase Reversal / Open-Phase relay (true = normal 3-phase supply)
+      TS: true, // 6850BJ Slack Tape Switch (true = selector tape intact)
     };
 
     this.targetVoltageRatio = 0;
@@ -53,6 +68,12 @@ export class Controller69UA {
     this.arrivalLanternFloor = null;
     this.arrivalLanternDir = 0; // +1 UP (1-gong), -1 DOWN (2-gong)
     this.arrivalChimeSeq = 0;
+  }
+
+  resetFaults() {
+    this.phaseFault = false;
+    this.overloadThermalEnergy = 0;
+    this.overloadTripped = false;
   }
 
   pressCarCall(floor) {
@@ -108,6 +129,7 @@ export class Controller69UA {
     this.relays.UP = false;
     this.relays.DOWN = false;
     this.relays.BK = false;
+    this.relays.B1 = false;
     this.relays.ACCEL_1 = false;
     this.relays.ACCEL_2 = false;
     this.relays.ACCEL_3 = false;
@@ -120,33 +142,64 @@ export class Controller69UA {
   }
 
   /**
-   * Synchronize lower-panel auxiliary relays directly from physical drive, door,
-   * selector, and safety-string states across all operating modes.
+   * Synchronize lower-panel & protection relays directly from physical drive, door,
+   * selector, mechanics, and safety-string states across all operating modes.
    */
-  syncAuxiliaryRelays({ drive, door, selector, safetyStringOpen }) {
+  syncAuxiliaryRelays({ dt = 0, drive, door, selector, mechanics = null, safetyStringOpen }) {
+    const absI = Math.abs(drive.armatureCurrentA || 0);
+    if (dt > 0) {
+      if (absI > this.olPickupCurrentA) {
+        const excess = absI - this.olPickupCurrentA;
+        this.overloadThermalEnergy += excess * excess * dt;
+        if (this.overloadThermalEnergy >= this.olThermalLimitI2t) {
+          this.overloadThermalEnergy = this.olThermalLimitI2t;
+          this.overloadTripped = true;
+        }
+      } else if (!this.overloadTripped && this.overloadThermalEnergy > 0) {
+        // Thermal bimetal cool-down when current is within rating
+        this.overloadThermalEnergy = Math.max(0, this.overloadThermalEnergy - 1200 * dt);
+      }
+    }
+
+    const tsIntact = !selector || !selector.slackTapeSwitchOpen;
+    const gsClosed = door.gateSwitchClosed !== undefined ? Boolean(door.gateSwitchClosed) : Boolean(door.interlockClosed);
+    const dlClosed = door.allLandingLocksClosed !== undefined ? Boolean(door.allLandingLocksClosed) : Boolean(door.interlockClosed);
+
     this.relays.Y = drive.mgState === 'WYE_START';
     this.relays.DELTA = drive.mgState === 'DELTA_RUN';
     this.relays.DO = door.state === 'OPENING';
     this.relays.DC = door.state === 'CLOSING';
     this.relays.LU = this.phase === 'LEVELING' && (this.relays.UP || Boolean(selector && selector.upLevelContact));
     this.relays.LD = this.phase === 'LEVELING' && (this.relays.DOWN || Boolean(selector && selector.downLevelContact));
-    this.relays.SF = !this.eStop && !safetyStringOpen;
-    this.relays.DL = Boolean(door.interlockClosed);
-    this.relays.OL = Math.abs(drive.armatureCurrentA) > 270;
+    this.relays.GS = gsClosed;
+    this.relays.DL = dlClosed;
+    this.relays.TS = tsIntact;
+    this.relays.PR = !this.phaseFault;
+    this.relays.B1 = Boolean(mechanics && mechanics.brakeStage === 'HOLDING');
+    this.relays.OL = this.overloadTripped || absI > this.olPickupCurrentA;
+    this.relays.SF = !this.eStop && !safetyStringOpen && !this.phaseFault && !this.overloadTripped && tsIntact;
+    this.relays.P = this.relays.SF && this.relays.PR;
+  }
+
+  _doorsProvedClosedAndLocked(door) {
+    const gsClosed = door.gateSwitchClosed !== undefined ? Boolean(door.gateSwitchClosed) : Boolean(door.interlockClosed);
+    const dlClosed = door.allLandingLocksClosed !== undefined ? Boolean(door.allLandingLocksClosed) : Boolean(door.interlockClosed);
+    return gsClosed && dlClosed;
   }
 
   /**
    * Step 69UA relay logic.
    */
   step(dt, { carY, carV, selector, drive, door }) {
-    // Top-level safety string gate
-    if (this.eStop) {
+    // Top-level safety string / electrical protection gate (E-Stop, Phase Reversal, Latched Thermal OL, TS)
+    if (this.eStop || this.phaseFault || this.overloadTripped || (selector && selector.slackTapeSwitchOpen)) {
       this.setRelaysIdle(false);
-      this.phase = 'IDLE';
+      this.phase = this.eStop ? 'IDLE' : 'SAFETY_TRIP';
       return;
     }
 
     const currentFloor = selector.currentFloor;
+    const doorsSafe = this._doorsProvedClosedAndLocked(door);
 
     // Keep MG awake if there are calls or active run
     const needMg = this.hasAnyCalls() || this.phase !== 'IDLE';
@@ -179,7 +232,7 @@ export class Controller69UA {
         this.clearCallsAt(currentFloor);
         door.requestOpen();
       }
-      if (door.state === 'CLOSED' && door.interlockClosed) {
+      if (door.state === 'CLOSED' && doorsSafe) {
         this.arrivalLanternFloor = null;
         this.arrivalLanternDir = 0;
         this.phase = 'IDLE';
@@ -197,7 +250,7 @@ export class Controller69UA {
 
     if (this.phase === 'CLOSE_DOOR') {
       this.setRelaysIdle(true);
-      if (door.state !== 'CLOSED' || !door.interlockClosed) {
+      if (door.state !== 'CLOSED' || !doorsSafe) {
         door.requestClose();
         return;
       }
@@ -206,7 +259,7 @@ export class Controller69UA {
     }
 
     // Active run phases: ACCEL / CRUISE / DECEL / LEVELING
-    if (!door.interlockClosed) {
+    if (!doorsSafe) {
       this.setRelaysIdle(true);
       this.phase = 'CLOSE_DOOR';
       return;
@@ -319,6 +372,9 @@ export class Controller69UA {
       targetFloor: this.targetFloor,
       travelDir: this.travelDir,
       eStop: this.eStop,
+      phaseFault: this.phaseFault,
+      overloadTripped: this.overloadTripped,
+      overloadThermalRatio: Math.min(1, this.overloadThermalEnergy / this.olThermalLimitI2t),
       relays: { ...this.relays },
       targetVoltageRatio: this.targetVoltageRatio,
       carCalls: [...this.carCalls].sort((a, b) => a - b),

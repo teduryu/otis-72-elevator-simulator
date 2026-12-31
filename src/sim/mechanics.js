@@ -172,10 +172,11 @@ export class TractionMechanics {
       this.carA = 0;
     }
 
+    const overtravelMargin = SAFETY_HOISTWAY_SPEC.limitsAndComp.finalLimitOffset.value + 0.05;
     const minY = allowBufferTravel
       ? this.elevations.pitFloorY + 1.348
-      : this.elevations.bottomFloorY - 0.15;
-    const maxY = this.elevations.topFloorY + 0.15;
+      : this.elevations.bottomFloorY - overtravelMargin;
+    const maxY = this.elevations.topFloorY + overtravelMargin;
     this.carY += this.carV * dt;
     if (this.carY < minY) {
       this.carY = minY;

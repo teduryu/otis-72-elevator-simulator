@@ -24,9 +24,11 @@ export class ElevatorSimulation {
 
     this.selector.update(this.mechanics.carY, this.mechanics.carV);
     this.controller.syncAuxiliaryRelays({
+      dt: 0,
       drive: this.drive,
       door: this.door,
       selector: this.selector,
+      mechanics: this.mechanics,
       safetyStringOpen: false,
     });
   }
@@ -53,6 +55,32 @@ export class ElevatorSimulation {
     this.safety.pitStopOpen = Boolean(open);
   }
 
+  // --- PR-A1 (F-03 / F-05): Individual Safety & Protection Contact Controls ---
+
+  setLandingDoorLock(floor, locked) {
+    this.door.setLandingLock(floor, locked);
+  }
+
+  setGateSwitchFault(open) {
+    this.door.setGateSwitchFault(open);
+  }
+
+  setSelectorTapeBroken(broken) {
+    this.selector.setTapeBroken(broken);
+  }
+
+  setCompSheaveSwitchOpen(open) {
+    this.safety.compSheaveSwitchOpen = Boolean(open);
+  }
+
+  setGovTensionSwitchOpen(open) {
+    this.safety.govTensionSwitchOpen = Boolean(open);
+  }
+
+  setPhaseFault(fault) {
+    this.controller.phaseFault = Boolean(fault);
+  }
+
   requestDoorOpen() {
     if (this.safety.testMode === 'NORMAL' && this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.05) {
       this.door.requestOpen();
@@ -72,14 +100,14 @@ export class ElevatorSimulation {
   startOverspeedTest() {
     this.safety.setTestMode('OVERSPEED_TEST');
     this.controller.eStop = false;
+    this.controller.resetFaults();
+    this.selector.setTapeBroken(false);
     this.controller.carCalls.clear();
     this.controller.hallUpCalls.clear();
     this.controller.hallDownCalls.clear();
     this.controller.setRelaysIdle(true);
     this.controller.phase = 'OVERSPEED_TEST';
-    this.door.state = 'CLOSED';
-    this.door.progress = 0;
-    this.door.interlockClosed = true;
+    this.door.resetLocks();
     // Place full-load car at 9F and release brake for overspeed free-fall/runaway test
     this.mechanics.setPassengerLoad(1588);
     this.mechanics.carY = this.selector.getFloorY(9);
@@ -92,14 +120,14 @@ export class ElevatorSimulation {
   startBufferTest() {
     this.safety.setTestMode('BUFFER_TEST');
     this.controller.eStop = false;
+    this.controller.resetFaults();
+    this.selector.setTapeBroken(false);
     this.controller.carCalls.clear();
     this.controller.hallUpCalls.clear();
     this.controller.hallDownCalls.clear();
     this.controller.setRelaysIdle(true);
     this.controller.phase = 'BUFFER_TEST';
-    this.door.state = 'CLOSED';
-    this.door.progress = 0;
-    this.door.interlockClosed = true;
+    this.door.resetLocks();
     // Place car at 3F, spin up MG, drive downward into Otis 2220 oil buffer at ~500 fpm
     this.mechanics.setPassengerLoad(1588);
     this.mechanics.carY = this.selector.getFloorY(3);
@@ -129,7 +157,10 @@ export class ElevatorSimulation {
 
   resetSafety() {
     this.safety.reset();
+    this.selector.setTapeBroken(false);
+    this.door.resetLocks();
     this.controller.eStop = false;
+    this.controller.resetFaults();
     this.controller.setRelaysIdle(false);
     this.controller.phase = 'IDLE';
     this.controller.targetFloor = null;
@@ -152,12 +183,13 @@ export class ElevatorSimulation {
     // 1. Update 6850BJ selector from current car Y and velocity
     this.selector.update(this.mechanics.carY, this.mechanics.carV);
 
-    // 2. Step Safety System (Type F Governor, Type B FGC, L7S Limits, Pit Stop Switch, Otis 2220 Buffer)
+    // 2. Step Safety System (Type F Governor, Type B FGC, L7S Limits, Pit/Tension/TS Switches, Otis 2220 Buffer)
     const safetyOut = this.safety.step(dt, {
       carY: this.mechanics.carY,
       carV: this.mechanics.carV,
       carA: this.mechanics.carA,
       totalCarMass: this.mechanics.getTotalCarMass(),
+      slackTapeSwitchOpen: this.selector.slackTapeSwitchOpen,
     });
 
     // 3. Evaluate 69UA relay logic OR active Sandbox Test Mode
@@ -217,12 +249,22 @@ export class ElevatorSimulation {
       this.controller.relays.SUICIDE = suicideClosed;
       this.controller.phase = hit ? 'BUFFER_STRUCK' : 'BUFFER_APPROACH';
     } else if (this.safety.testMode === 'INSPECTION') {
-      // Top-of-Car low-speed Inspection Mode (~75 fpm) gated by door interlock, E-Stop & Pit Stop Switch
-      mgRunCmd = !this.safety.pitStopOpen;
-      const insDir =
-        this.door.interlockClosed && !this.controller.eStop && !this.safety.pitStopOpen
-          ? this.safety.insCmdDir
-          : 0;
+      // Top-of-Car low-speed Inspection Mode (~75 fpm) gated by GS+DL, E-Stop & safety string
+      const doorsSafe = this.door.gateSwitchClosed && this.door.allLandingLocksClosed;
+      const insSafe =
+        doorsSafe &&
+        !this.controller.eStop &&
+        !this.controller.phaseFault &&
+        !this.controller.overloadTripped &&
+        !this.safety.pitStopOpen &&
+        !this.safety.compSheaveSwitchOpen &&
+        !this.safety.govTensionSwitchOpen &&
+        !this.selector.slackTapeSwitchOpen;
+      mgRunCmd = !this.safety.pitStopOpen && !this.controller.phaseFault;
+      const rawInsDir = insSafe ? this.safety.insCmdDir : 0;
+      const blockedDown = rawInsDir < 0 && (this.mechanics.carY <= this.selector.bottomFloorY || this.safety.lowerFinalLimitTripped);
+      const blockedUp = rawInsDir > 0 && (this.mechanics.carY >= this.selector.topFloorY || this.safety.upperFinalLimitTripped);
+      const insDir = blockedDown || blockedUp ? 0 : rawInsDir;
       const canRun = insDir !== 0 && this.drive.mgState === 'DELTA_RUN';
       dir = canRun ? insDir : 0;
       targetVoltageRatio = canRun ? 0.16 : 0;
@@ -241,9 +283,9 @@ export class ElevatorSimulation {
       this.controller.phase = canRun ? (insDir > 0 ? 'INS_UP' : 'INS_DOWN') : 'INS_IDLE';
     }
 
-    // 4. Step 6970A door operator & 6940A interlock
+    // 4. Step 6970A door operator & 6940A per-floor interlocks
     const allowOpen = this.safety.testMode === 'NORMAL' && this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.05;
-    this.door.step(dt, allowOpen);
+    this.door.step(dt, allowOpen, this.selector.currentFloor);
 
     // 5. Step MG set & Ward-Leonard UMV drive
     this.drive.step(dt, {
@@ -251,7 +293,7 @@ export class ElevatorSimulation {
       direction: dir,
       targetVoltageRatio,
       suicideClosed,
-      doorClosed: this.door.interlockClosed,
+      doorClosed: this.door.gateSwitchClosed && this.door.allLandingLocksClosed,
       driveOmegaRadS: this.mechanics.getDriveOmegaRadS(),
     });
 
@@ -267,11 +309,13 @@ export class ElevatorSimulation {
 
     this.selector.update(this.mechanics.carY, this.mechanics.carV);
 
-    // 7. Sync lower-panel auxiliary 69UA relays (Y, DELTA, DO, DC, LU, LD, SF, DL, OL)
+    // 7. Sync lower-panel & protection 69UA relays (Y, DELTA, DO, DC, LU, LD, SF, DL, GS, OL, P, B1, PR, TS)
     this.controller.syncAuxiliaryRelays({
+      dt,
       drive: this.drive,
       door: this.door,
       selector: this.selector,
+      mechanics: this.mechanics,
       safetyStringOpen: safetyOut.safetyStringOpen,
     });
   }

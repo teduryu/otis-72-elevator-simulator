@@ -5,8 +5,8 @@ import { BUILDING_SPEC, computeBuildingElevations } from '../specs/index.js';
  * Strictly Three.js-independent.
  *
  * Tracks car elevation via steel selector tape, computes nearest floor,
- * pie-plate advance lead angle, floor stopping cam deflection, and
- * A6839G1 up/down leveling switch contacts.
+ * pie-plate advance lead angle, floor stopping cam deflection,
+ * A6839G1 up/down leveling switch contacts, and Slack Tape Switch (TS).
  */
 export class Selector6850BJ {
   constructor() {
@@ -27,12 +27,27 @@ export class Selector6850BJ {
     this.upLevelContact = false; // A6839G1 UP-leveling microswitch
     this.downLevelContact = false; // A6839G1 DOWN-leveling microswitch
     this.floorCamDeflection = 1; // 0..1 wiper engagement over floor contact bar
+
+    // F-05: 6850BJ Slack/Broken Tape Switch (TS)
+    this.tapeBroken = false;
+    this.slackTapeSwitchOpen = false;
+  }
+
+  setTapeBroken(broken) {
+    this.tapeBroken = Boolean(broken);
+    this.slackTapeSwitchOpen = this.tapeBroken;
   }
 
   /**
    * Update selector mechanical position directly from car elevation Y [m] and velocity [m/s].
    */
   update(carY, carV = 0) {
+    if (this.tapeBroken) {
+      // Broken tape decouples carriage/pie-plate tracking and holds TS switch open
+      this.slackTapeSwitchOpen = true;
+      return;
+    }
+
     this.tapeOffsetM = Math.max(0, Math.min(this.travel, carY - this.bottomFloorY));
     this.carriageRatio = this.travel > 0 ? this.tapeOffsetM / this.travel : 0;
 
@@ -80,6 +95,8 @@ export class Selector6850BJ {
       upLevelContact: this.upLevelContact,
       downLevelContact: this.downLevelContact,
       floorCamDeflection: this.floorCamDeflection,
+      tapeBroken: this.tapeBroken,
+      slackTapeSwitchOpen: this.slackTapeSwitchOpen,
     };
   }
 }

@@ -18,6 +18,8 @@ export const POWER_CONTROL_SPEC = Object.freeze({
     contactorDepth: spec(0.148, 'm', 'verified', 'Davenport Lift Control (127 x 252 x 148 mm)', '5.83 in'),
     movableContactLength: spec(inToM(4.19), 'm', 'verified', 'Rise Elevator Tech (153AG6 movable contact)', '4.19 in'),
     fieldControlCurrent: spec(2.8, 'A', 'verified', 'Elevator World Apr 2007 (~2–3 A DC reverses/controls ~40 HP hoist motor)', '2–3 A DC'),
+    overloadTripCurrent: spec(270, 'A', 'estimated', '2.0x 135 A nameplate armature current thermal overload pickup threshold'),
+    overloadThermalLimitI2t: spec(18000, 'A^2*s', 'estimated', 'Bimetal thermal overload relay I^2*t latch integral above pickup threshold'),
     cabinetWidthEst: spec(1.2, 'm', 'estimated', 'Standard open-frame steel relay panel width'),
     cabinetHeightEst: spec(2.1, 'm', 'estimated', 'Standard open-frame steel relay panel height'),
     cabinetDepthEst: spec(0.55, 'm', 'estimated', 'Standard open-frame steel relay panel depth'),

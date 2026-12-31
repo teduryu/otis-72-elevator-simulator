@@ -69,6 +69,7 @@ export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWor
   const ropeCount = MACHINE_72_SPEC.hoistRopeCount.value; // 6 ropes
   const ropeR = MACHINE_72_SPEC.hoistRopeDiameter.value / 2; // 1/4 in = 6.35 mm
   const pitch = MACHINE_72_SPEC.groovePitch.value; // 5/8 in = 15.875 mm
+  const secAxialOffset = MACHINE_72_SPEC.secondarySheaveAxialOffset.value; // 5/16 in (1/2 groove = 7.94 mm)
   const halfSpan = ((ropeCount - 1) * pitch) / 2;
 
   const ropeTex = createWireRopeTexture();
@@ -116,7 +117,7 @@ export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWor
       const gx = driveWorldPos.x - (5.5 * pitch) + (i * 2 + wrap) * pitch;
       const wrapMesh = new THREE.Mesh(unitCyl, ropeMat);
       const pTop = new THREE.Vector3(gx, driveWorldPos.y, driveWorldPos.z - driveRadius * 0.96);
-      const pBot = new THREE.Vector3(gx + 0.004, secWorldPos.y, secWorldPos.z + secRadius * 0.96);
+      const pBot = new THREE.Vector3(gx + secAxialOffset, secWorldPos.y, secWorldPos.z + secRadius * 0.96);
       orientSegment(wrapMesh, pTop, pBot);
       root.add(wrapMesh);
     }
