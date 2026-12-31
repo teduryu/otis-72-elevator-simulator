@@ -18,6 +18,14 @@ const ROOT_SPECS = {
  * Flattens the nested src/specs/ SSOT parameter ledger into display rows
  * preserving provenance status (verified / estimated / derived), value, unit, and source.
  */
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
 export function flattenSpecLedger(rootObj = ROOT_SPECS) {
   const rows = [];
   function walk(obj, pathParts) {
@@ -94,10 +102,10 @@ export class SpecLedgerModal {
       .map(
         (r) =>
           `<tr>
-            <td class="mono">${r.key}</td>
-            <td class="mono">${r.value} ${r.unit}</td>
-            <td><span class="tag tag-${r.status}">${r.status}</span></td>
-            <td>${r.source}</td>
+            <td class="mono">${escapeHtml(r.key)}</td>
+            <td class="mono">${escapeHtml(r.value)} ${escapeHtml(r.unit)}</td>
+            <td><span class="tag tag-${escapeHtml(r.status)}">${escapeHtml(r.status)}</span></td>
+            <td>${escapeHtml(r.source)}</td>
           </tr>`
       )
       .join('');

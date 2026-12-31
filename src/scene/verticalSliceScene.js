@@ -178,7 +178,7 @@ export class VerticalSliceScene {
     if (scope === 'machine') {
       return exportObjectToGlb(this.machineRoom.root, 'otis-72-machine-room.glb');
     }
-    return exportObjectToGlb(this.scene, 'otis-72-complete-system.glb');
+    return exportObjectToGlb([this.machineRoom.root, this.hoistway.root, this.carLanding.root], 'otis-72-complete-system.glb');
   }
 
   getPerformanceStats() {
@@ -213,6 +213,12 @@ export class VerticalSliceScene {
     this.carLanding.update(snap);
 
     if (this._tween) {
+      if (this.cameraMode === 'follow' || this.cameraMode === 'cartop') {
+        const deltaY = m.carY - this._lastFollowCarY;
+        this._tween.endPos.y += deltaY;
+        this._tween.endTarget.y += deltaY;
+        this._lastFollowCarY = m.carY;
+      }
       this._tween.elapsed += frameDt;
       const t = Math.min(1, this._tween.elapsed / this._tween.duration);
       // Smooth cubic ease-in-out

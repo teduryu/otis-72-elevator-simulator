@@ -289,7 +289,7 @@ export class TelemetryHud {
         this._setHudHidden(!this.hudHidden);
       } else if (e.key === 'Escape' && this.specModal) {
         this.specModal.close();
-      } else if (e.key === ' ' && this.tour) {
+      } else if (e.key === ' ' && this.tour && (!e.target || e.target.tagName !== 'BUTTON')) {
         e.preventDefault();
         this.tour.toggle();
       } else if (e.key >= '1' && e.key <= '8') {
