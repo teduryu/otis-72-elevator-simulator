@@ -50,6 +50,9 @@ export class Controller69UA {
 
     this.targetVoltageRatio = 0;
     this.accelStepTimer = 0;
+    this.arrivalLanternFloor = null;
+    this.arrivalLanternDir = 0; // +1 UP (1-gong), -1 DOWN (2-gong)
+    this.arrivalChimeSeq = 0;
   }
 
   pressCarCall(floor) {
@@ -177,6 +180,8 @@ export class Controller69UA {
         door.requestOpen();
       }
       if (door.state === 'CLOSED' && door.interlockClosed) {
+        this.arrivalLanternFloor = null;
+        this.arrivalLanternDir = 0;
         this.phase = 'IDLE';
       }
       return;
@@ -294,8 +299,13 @@ export class Controller69UA {
       this.targetVoltageRatio = creepV / this.ratedSpeed;
 
       if (absDist <= 0.008 && absV <= 0.08) {
+        const arrivedFloor = this.targetFloor;
+        const nextDir = arrivedFloor >= this.floors ? -1 : arrivedFloor <= 1 ? 1 : (this.travelDir || 1);
+        this.arrivalLanternFloor = arrivedFloor;
+        this.arrivalLanternDir = nextDir;
+        this.arrivalChimeSeq += 1;
         this.setRelaysIdle(true);
-        this.clearCallsAt(this.targetFloor);
+        this.clearCallsAt(arrivedFloor);
         this.targetFloor = null;
         door.requestOpen();
         this.phase = 'STOPPED_DOOR';
@@ -314,6 +324,9 @@ export class Controller69UA {
       carCalls: [...this.carCalls].sort((a, b) => a - b),
       hallUpCalls: [...this.hallUpCalls].sort((a, b) => a - b),
       hallDownCalls: [...this.hallDownCalls].sort((a, b) => a - b),
+      arrivalLanternFloor: this.arrivalLanternFloor,
+      arrivalLanternDir: this.arrivalLanternDir,
+      arrivalChimeSeq: this.arrivalChimeSeq,
     };
   }
 }

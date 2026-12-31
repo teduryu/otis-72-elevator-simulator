@@ -1,11 +1,12 @@
 /**
- * Phase 5 Web Audio API Physical-Sync Acoustic Synthesizer for the Otis #72 Elevator.
+ * Phase 5 + Stage 3 Web Audio API Physical-Sync Acoustic Synthesizer for the Otis #72 Elevator.
  * Zero external audio assets — procedurally synthesizes:
  * - 1,800 RPM MG Set induction motor hum & Y-Delta spin-up ramp
  * - #72 Gearless DC hoist motor & commutator whine
  * - Otis 69UA (6830 series) electromechanical contactor clacks
  * - #72 Magnet shoe brake heavy cast-iron lift/clamp thud
- * - 6940A door interlock latch click & 6970A harmonic door motor hum
+ * - 6940A door interlock latch click, 6970A harmonic door motor hum & safety-edge reversal click
+ * - 1950s–70s Otis mechanical brass hall chimes (single-gong UP, double-gong DOWN)
  * - Type F overspeed governor jaw clank & Type B FGC rail clamping screech
  */
 export class ElevatorAudioEngine {
@@ -25,12 +26,14 @@ export class ElevatorAudioEngine {
     this.doorOsc = null;
     this.doorGain = null;
 
-    // Edge-detection memory for transient mechanical clacks
+    // Edge-detection memory for transient mechanical clacks & chimes
     this._syncSeeded = false;
     this.prevRelays = {};
     this.prevInterlock = true;
     this.prevFgc = false;
     this.prevBufferHit = false;
+    this.prevChimeSeq = 0;
+    this.prevSafetyEdge = false;
   }
 
   toggle() {
@@ -127,6 +130,27 @@ export class ElevatorAudioEngine {
     osc.stop(now + duration + 0.01);
   }
 
+  _playBrassGong(freqHz, delaySec = 0) {
+    if (!this.enabled || !this.ctx) return;
+    const start = this.ctx.currentTime + delaySec;
+    const duration = 0.92;
+
+    // Fundamental + metallic brass bar overtone
+    for (const [mult, amp] of [[1.0, 0.24], [2.008, 0.09]]) {
+      const osc = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freqHz * mult, start);
+      g.gain.setValueAtTime(0.001, start);
+      g.gain.linearRampToValueAtTime(amp, start + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0008, start + duration);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.start(start);
+      osc.stop(start + duration + 0.02);
+    }
+  }
+
   update(snap) {
     if (!this.enabled || !this.ctx) return;
     const now = this.ctx.currentTime;
@@ -157,6 +181,8 @@ export class ElevatorAudioEngine {
       this.prevInterlock = d.interlockClosed;
       this.prevFgc = Boolean(saf && saf.fgcEngaged);
       this.prevBufferHit = Boolean(saf && saf.bufferSwitchTripped);
+      this.prevChimeSeq = ctrl.arrivalChimeSeq ?? 0;
+      this.prevSafetyEdge = Boolean(d.safetyEdgeTriggered);
       this._syncSeeded = true;
       return;
     }
@@ -166,10 +192,8 @@ export class ElevatorAudioEngine {
       const on = Boolean(val);
       if (this.prevRelays[key] !== undefined && this.prevRelays[key] !== on) {
         if (key === 'BK') {
-          // Heavy #72 magnet shoe brake cast-iron thud
           this._playTransient(on ? 115 : 88, 38, 0.11, 0.35, 'sine');
         } else {
-          // Crisp 6830 clapper snap
           this._playTransient(on ? 520 : 380, 140, 0.035, 0.16, 'square');
         }
       }
@@ -182,13 +206,34 @@ export class ElevatorAudioEngine {
       this.prevInterlock = d.interlockClosed;
     }
 
-    // 6. Type F Governor & Type B FGC Rail Clamp Screech
+    // 6. Door safety edge reversal mechanical click
+    const edgeNow = Boolean(d.safetyEdgeTriggered);
+    if (edgeNow && !this.prevSafetyEdge) {
+      this._playTransient(420, 180, 0.05, 0.18, 'square');
+    }
+    this.prevSafetyEdge = edgeNow;
+
+    // 7. 1950s–70s Otis Mechanical Brass Hall Chimes (1-gong UP, 2-gong DOWN)
+    const chimeSeq = ctrl.arrivalChimeSeq ?? 0;
+    if (chimeSeq > this.prevChimeSeq) {
+      if (ctrl.arrivalLanternDir < 0) {
+        // DOWN arrival: double-gong DING-DONG
+        this._playBrassGong(880, 0);
+        this._playBrassGong(659.25, 0.26);
+      } else {
+        // UP arrival: single-gong DING
+        this._playBrassGong(880, 0);
+      }
+      this.prevChimeSeq = chimeSeq;
+    }
+
+    // 8. Type F Governor & Type B FGC Rail Clamp Screech
     if (saf && saf.fgcEngaged && !this.prevFgc) {
       this._playTransient(980, 240, 0.45, 0.42, 'sawtooth');
     }
     this.prevFgc = Boolean(saf && saf.fgcEngaged);
 
-    // 7. Otis 2220 Oil Buffer hydraulic impact thump
+    // 9. Otis 2220 Oil Buffer hydraulic impact thump
     if (saf && saf.bufferSwitchTripped && !this.prevBufferHit) {
       this._playTransient(120, 32, 0.32, 0.48, 'sine');
     }

@@ -4,6 +4,12 @@ import { CAR_LANDING_SPEC } from '../../specs/index.js';
 /**
  * High-Detail Otis Type 6970A DC Harmonic Door Operator + Type AU / 6178A Flat-Track Hanger
  * + Center-Opening Car Doors + Clutch / Retiring Cam Vane (mounted as child of Car Group).
+ *
+ * Stage 3 Authentic Operation:
+ * - Rotating 1/2 HP DC door motor pulley & belt-driven reducer flywheel synced to motorShaftAngleRad
+ * - Hydraulic oil-check dashpot piston rod stroking during end-of-stroke cushioning
+ * - Smooth 2-stage retiring cam vane expansion (vaneSpreadRatio) engaging 6940A before panels slide
+ * - Interactive rubber safety edge astragals with visual retraction & flash on reversal
  */
 export function buildDoorOperator6970A(mats) {
   const cabSpec = CAR_LANDING_SPEC.cab;
@@ -25,7 +31,6 @@ export function buildDoorOperator6970A(mats) {
   opGroup.position.set(0, h + 0.24, d / 2 - 0.14);
   root.add(opGroup);
 
-  // Steel mounting frame & flat-track hanger rail
   const hangerTrack = new THREE.Mesh(new THREE.BoxGeometry(openW * 1.92, 0.055, 0.04), mats.darkSteel);
   hangerTrack.position.set(0, -0.14, 0.18);
   opGroup.add(hangerTrack);
@@ -35,17 +40,40 @@ export function buildDoorOperator6970A(mats) {
   gearBox.position.set(-0.22, 0.02, 0);
   opGroup.add(gearBox);
 
-  // 1/2 HP DC Door Motor coupled to gear reducer
+  // 1/2 HP DC Door Motor coupled to gear reducer + live rotating pulley & V-belt drive
   const dcMotor = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.34, 20), mats.otisGreenDark);
   dcMotor.rotation.z = Math.PI / 2;
   dcMotor.position.set(-0.54, 0.02, 0);
   opGroup.add(dcMotor);
 
-  // Hydraulic Oil-Check Dashpot Cylinder (end-of-stroke cushioning)
+  const motorPulley = new THREE.Group();
+  motorPulley.position.set(-0.73, 0.02, 0);
+  const pulleyWheel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.032, 18), mats.machinedSteel);
+  pulleyWheel.rotation.z = Math.PI / 2;
+  motorPulley.add(pulleyWheel);
+  const pulleySpoke = new THREE.Mesh(new THREE.BoxGeometry(0.038, 0.12, 0.018), mats.brass);
+  motorPulley.add(pulleySpoke);
+  opGroup.add(motorPulley);
+
+  const reducerFlywheel = new THREE.Group();
+  reducerFlywheel.position.set(-0.37, 0.02, 0);
+  const flyRim = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.026, 20), mats.castIron);
+  flyRim.rotation.z = Math.PI / 2;
+  reducerFlywheel.add(flyRim);
+  const flyMark = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.17, 0.016), mats.otisGreen);
+  reducerFlywheel.add(flyMark);
+  opGroup.add(reducerFlywheel);
+
+  // Hydraulic Oil-Check Dashpot Cylinder & live stroking piston rod (end-of-stroke cushioning)
   const dashpot = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.24, 14), mats.castIron);
   dashpot.rotation.z = Math.PI / 2;
   dashpot.position.set(0.32, 0.06, -0.02);
   opGroup.add(dashpot);
+
+  const dashpotRod = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.22, 10), mats.machinedSteel);
+  dashpotRod.rotation.z = Math.PI / 2;
+  dashpotRod.position.set(0.16, 0.06, -0.02);
+  opGroup.add(dashpotRod);
 
   // Rotating Harmonic Crank Arm (0..170 deg)
   const crankPivot = new THREE.Group();
@@ -70,6 +98,7 @@ export function buildDoorOperator6970A(mats) {
     metalness: 0.78,
     roughness: 0.3,
   });
+  const safetyEdgeMat = mats.carbonBrush.clone();
 
   function createDoorPanel(side) {
     const g = new THREE.Group();
@@ -79,9 +108,12 @@ export function buildDoorOperator6970A(mats) {
     leaf.position.y = openH / 2;
     g.add(leaf);
 
-    // Rubber safety edge astragal on leading edge
-    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.024, openH, 0.048), mats.carbonBrush);
-    edge.position.set(-side * (panelW / 2 - 0.012), openH / 2, 0);
+    // Rubber safety edge astragal on leading edge (interactive reversal shoe)
+    const edge = new THREE.Mesh(new THREE.BoxGeometry(0.024, openH, 0.048), safetyEdgeMat);
+    edge.name = side < 0 ? 'DoorSafetyEdge_L' : 'DoorSafetyEdge_R';
+    edge.userData = { interactiveType: 'safetyEdge' };
+    const edgeBaseX = -side * (panelW / 2 - 0.012);
+    edge.position.set(edgeBaseX, openH / 2, 0);
     g.add(edge);
 
     // Type AU / 6178A Hanger Bracket + Twin φ3-1/4" Rollers riding on flat track
@@ -99,7 +131,7 @@ export function buildDoorOperator6970A(mats) {
     }
 
     root.add(g);
-    return { group: g, rollers };
+    return { group: g, rollers, edge, edgeBaseX, side };
   }
 
   const leftDoor = createDoorPanel(-1);
@@ -132,6 +164,15 @@ export function buildDoorOperator6970A(mats) {
       for (const r of leftDoor.rollers) r.rotation.z = rollerAngle;
       for (const r of rightDoor.rollers) r.rotation.z = -rollerAngle;
 
+      // 6970A DC door motor pulley & reducer flywheel rotation
+      const motorAng = dState.motorShaftAngleRad ?? 0;
+      motorPulley.rotation.x = motorAng;
+      reducerFlywheel.rotation.x = motorAng * 0.38;
+
+      // Hydraulic oil-check dashpot piston rod strokes inward during end-of-stroke cushioning
+      const dashStroke = dState.dashpotStrokeRatio ?? 0;
+      dashpotRod.position.x = 0.16 + dashStroke * 0.075;
+
       // Harmonic crank sweeps 0..170°
       crankPivot.rotation.z = -dState.crankAngleRad;
 
@@ -147,8 +188,15 @@ export function buildDoorOperator6970A(mats) {
       driveRod.scale.set(1, len, 1);
       driveRod.quaternion.setFromUnitVectors(_up, _dir.normalize());
 
-      // Retiring cam vane expands slightly outward (+Z) when engaged with 6940A interlock
-      vaneGroup.position.z = dState.vaneEngaged ? 0.068 : 0.04;
+      // Strict 2-stage retiring cam vane expansion (spreads rollers BEFORE panels begin sliding)
+      const spread = dState.vaneSpreadRatio ?? (dState.vaneEngaged ? 1 : 0);
+      vaneGroup.position.z = 0.04 + spread * 0.032;
+
+      // Safety edge astragal visual retraction & amber warning highlight on reversal
+      const edgeHit = Boolean(dState.safetyEdgeTriggered);
+      safetyEdgeMat.emissive.setHex(edgeHit ? 0xd97706 : 0x000000);
+      leftDoor.edge.position.x = leftDoor.edgeBaseX - (edgeHit ? 0.012 : 0);
+      rightDoor.edge.position.x = rightDoor.edgeBaseX + (edgeHit ? 0.012 : 0);
     },
   };
 }

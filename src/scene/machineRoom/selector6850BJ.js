@@ -155,7 +155,7 @@ export function buildSelector6850BJ(mats, { mrY }) {
 
   // Coaxial brass reference hand showing actual car elevation angle (reveals advance lead during high-speed travel)
   const carRefGroup = new THREE.Group();
-  carRefGroup.position.set(-fD * 0.5 - 0.068, 1.32, 0);
+  carRefGroup.position.set(-fD * 0.5 - 0.078, 1.32, 0);
   const carRefHand = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.17, 0.014), mats.brass);
   carRefHand.position.set(0, 0.075, 0);
   carRefGroup.add(carRefHand);

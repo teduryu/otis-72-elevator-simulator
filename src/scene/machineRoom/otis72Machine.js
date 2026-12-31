@@ -286,9 +286,9 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
     brakeAsm.add(washer);
     leatherWashers.push({ mesh: washer, sz });
 
-    const plunger = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.14, 18), mats.machinedSteel);
+    const plunger = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.24, 18), mats.machinedSteel);
     plunger.rotation.x = Math.PI / 2;
-    plunger.position.set(0, brakeR + 0.19, sz * 0.22);
+    plunger.position.set(0, brakeR + 0.19, sz * 0.26);
     brakeAsm.add(plunger);
     brakePlungers.push({ mesh: plunger, sz });
   }
@@ -427,7 +427,7 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
       }
       for (let i = 0; i < brakePlungers.length; i += 1) {
         const p = brakePlungers[i];
-        p.mesh.position.z = p.sz * (0.22 - stroke * 0.036);
+        p.mesh.position.z = p.sz * (0.26 - stroke * 0.036);
       }
       for (let i = 0; i < leatherWashers.length; i += 1) {
         const w = leatherWashers[i];
