@@ -95,10 +95,88 @@ test('Safety Gate: car cannot move while 6940A door interlock is open or E-Stop 
   assert.equal(sim.getSnapshot().mechanics.carY, startY, 'Car must not move while E-Stop is active');
 });
 
+test('Phase 5 Safety Sandbox: Type F Governor overspeed trips electrical (563 fpm) & mechanical FGC (600 fpm) and stops within ASME 20–68 in', () => {
+  const sim = new ElevatorSimulation();
+  sim.startOverspeedTest();
+
+  let sawElec = false;
+  let sawMech = false;
+  let stopped = false;
+  for (let i = 0; i < 12 * 120; i += 1) {
+    sim.stepFixed();
+    const s = sim.getSnapshot();
+    if (s.safety.govElectricalTripped) sawElec = true;
+    if (s.safety.govMechanicalTripped) sawMech = true;
+    if (s.safety.fgcEngaged && Math.abs(s.mechanics.carV) < 0.02) {
+      stopped = true;
+      break;
+    }
+  }
+
+  const finalSnap = sim.getSnapshot();
+  assert.equal(sawElec, true, 'Type F governor must trip electrical overspeed switch at <= 563 fpm');
+  assert.equal(sawMech, true, 'Type F governor must trip mechanical rope jaws at ~600 fpm');
+  assert.equal(finalSnap.safety.fgcEngaged, true, 'Type B FGC must engage on rails');
+  assert.equal(stopped, true, 'Type B FGC must bring overspeeding car to a complete halt');
+  assert.ok(
+    finalSnap.safety.fgcStopDistanceIn >= 20 && finalSnap.safety.fgcStopDistanceIn <= 68,
+    `FGC stopping distance must fall within ASME 20–68 in, got ${finalSnap.safety.fgcStopDistanceIn.toFixed(1)} in`
+  );
+});
+
+test('Phase 5 Safety Sandbox: Otis 2220 Oil Buffer absorbs strike within 17 in stroke and trips 3 in switch', () => {
+  const sim = new ElevatorSimulation();
+  sim.startBufferTest();
+
+  let hitSwitch = false;
+  let maxCompIn = 0;
+  for (let i = 0; i < 12 * 120; i += 1) {
+    sim.stepFixed();
+    const s = sim.getSnapshot();
+    if (s.safety.bufferSwitchTripped) hitSwitch = true;
+    if (s.safety.bufferCompressionIn > maxCompIn) maxCompIn = s.safety.bufferCompressionIn;
+    if (hitSwitch && Math.abs(s.mechanics.carV) < 0.02) break;
+  }
+
+  const finalSnap = sim.getSnapshot();
+  assert.equal(hitSwitch, true, 'Otis 2220 buffer switch must trip at >= 3 in compression');
+  assert.ok(maxCompIn >= 3.0 && maxCompIn <= 17.05, `Otis 2220 compression must stay within 17 in stroke, got ${maxCompIn.toFixed(2)} in`);
+  assert.ok(Math.abs(finalSnap.mechanics.carV) < 0.05, 'Car must come to rest on Otis 2220 buffer');
+
+  sim.resetSafety();
+  const resetSnap = sim.getSnapshot();
+  assert.equal(resetSnap.safety.testMode, 'NORMAL');
+  assert.equal(resetSnap.safety.bufferSwitchTripped, false);
+});
+
+test('Phase 5 Safety Sandbox: Top-of-Car Inspection Mode (INS) moves at low speed only while held and stops on release', () => {
+  const sim = new ElevatorSimulation();
+  sim.setInspectionMode(true);
+  // Spin up MG set to DELTA_RUN
+  for (let i = 0; i < 6 * 120; i += 1) sim.stepFixed();
+
+  const startY = sim.getSnapshot().mechanics.carY;
+  sim.setInspectionCommand(1);
+  let maxInsFpm = 0;
+  for (let i = 0; i < 3 * 120; i += 1) {
+    sim.stepFixed();
+    const fpm = sim.getSnapshot().mechanics.carSpeedFpm;
+    if (fpm > maxInsFpm) maxInsFpm = fpm;
+  }
+  const midY = sim.getSnapshot().mechanics.carY;
+  assert.ok(midY > startY + 0.3, `INS UP must lift car, deltaY=${(midY - startY).toFixed(3)} m`);
+  assert.ok(maxInsFpm > 20 && maxInsFpm < 150, `INS speed must remain below 150 fpm statutory limit, got ${maxInsFpm.toFixed(1)} fpm`);
+
+  // Release button -> car must stop promptly
+  sim.setInspectionCommand(0);
+  for (let i = 0; i < 2 * 120; i += 1) sim.stepFixed();
+  assert.ok(Math.abs(sim.getSnapshot().mechanics.carV) < 0.02, 'Car must stop when INS button is released');
+});
+
 test('Architecture Guardrail: src/sim/ has zero imports of three.js', () => {
   const simDir = path.resolve('src/sim');
   const files = fs.readdirSync(simDir).filter((f) => f.endsWith('.js'));
-  assert.ok(files.length >= 6);
+  assert.ok(files.length >= 7);
   for (const file of files) {
     const content = fs.readFileSync(path.join(simDir, file), 'utf8');
     assert.equal(/\bfrom\s+['"]three['"]/.test(content), false, `${file} must not import three`);

@@ -33,7 +33,7 @@ const CL_MODULES = [
   'index.js',
 ];
 
-test('Phase 2–4 Scene Modules: all 17 modular 3D builders exist and stay decoupled from src/sim/', () => {
+test('Phase 2–5 Scene & Audio Modules: all 17 3D builders + Web Audio engine exist and stay decoupled from src/sim/', () => {
   const groups = [
     ['machineRoom', MR_DIR, MR_MODULES],
     ['hoistway', HW_DIR, HW_MODULES],
@@ -50,9 +50,14 @@ test('Phase 2–4 Scene Modules: all 17 modular 3D builders exist and stay decou
       );
     }
   }
+
+  const audioPath = path.resolve(process.cwd(), 'src/audio/elevatorAudio.js');
+  assert.ok(fs.existsSync(audioPath), 'Missing Phase 5 Web Audio module: src/audio/elevatorAudio.js');
+  const audioContent = fs.readFileSync(audioPath, 'utf8');
+  assert.ok(!/from\s+['"][^'"]*\/sim\//.test(audioContent), 'elevatorAudio.js must not import src/sim/ directly');
 });
 
-test('Phase 2–4 SSOT Grounding: #72 Machine, ISO T-Rails, Otis 2220, 6261C, 6970A & 2040/TD74 derive from src/specs/', () => {
+test('Phase 2–5 SSOT Grounding: #72 Machine, ISO T-Rails, Otis 2220, 6261C, 6970A & 2040/TD74 derive from src/specs/', () => {
   const m72 = fs.readFileSync(path.join(MR_DIR, 'otis72Machine.js'), 'utf8');
   for (const token of [
     'driveSheaveDiameter',
@@ -87,7 +92,7 @@ test('Phase 2–4 SSOT Grounding: #72 Machine, ISO T-Rails, Otis 2220, 6261C, 69
   assert.ok(landing.includes('spiratorCloserDiameter') && landing.includes('touchTubeHeight') && landing.includes('interlockClosed'));
 });
 
-test('Snapshot Contract Guardrail: all Phase 2–4 scene modules reference only valid ElevatorSimulation snapshot keys', () => {
+test('Snapshot Contract Guardrail: all Phase 2–5 scene & audio modules reference only valid ElevatorSimulation snapshot keys', () => {
   const sim = new ElevatorSimulation();
   const snap = sim.getSnapshot();
   assert.equal(typeof snap.simTime, 'number');
@@ -95,11 +100,14 @@ test('Snapshot Contract Guardrail: all Phase 2–4 scene modules reference only 
   assert.equal(typeof snap.mechanics.ropeTravelM, 'number');
   assert.equal(typeof snap.mechanics.rollerGuideAngleRad, 'number');
   assert.equal(typeof snap.door.vaneEngaged, 'boolean');
+  assert.equal(typeof snap.safety.fgcEngaged, 'boolean');
+  assert.equal(typeof snap.safety.bufferCompressionM, 'number');
 
   const allFiles = [
     ...MR_MODULES.map((f) => path.join(MR_DIR, f)),
     ...HW_MODULES.map((f) => path.join(HW_DIR, f)),
     ...CL_MODULES.map((f) => path.join(CL_DIR, f)),
+    path.resolve(process.cwd(), 'src/audio/elevatorAudio.js'),
   ];
   for (const fullPath of allFiles) {
     const content = fs.readFileSync(fullPath, 'utf8');

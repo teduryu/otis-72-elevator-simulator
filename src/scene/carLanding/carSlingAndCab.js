@@ -155,8 +155,9 @@ export function buildCarSlingAndCab(mats, { elev }) {
   // --- 4. Otis Type B Flexible Guide Clamp (30 Simplex FGC) Car Safety beneath Safety Plank ---
   const fgcGroup = new THREE.Group();
   fgcGroup.position.y = -0.34;
+  const fgcMat = mats.redSafety.clone();
   for (const sx of [-1, 1]) {
-    const clampBlock = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.28), mats.redSafety);
+    const clampBlock = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.28), fgcMat);
     clampBlock.position.set(sx * (railTipX - 0.02), 0, 0);
     fgcGroup.add(clampBlock);
   }
@@ -293,6 +294,11 @@ export function buildCarSlingAndCab(mats, { elev }) {
 
       root.position.y = m.carY;
       crossheadSheave.rotation.x = m.crossheadSheaveAngleRad;
+
+      // Highlight Type B FGC clamp blocks when engaged on ISO T140-1/B rails
+      const fgcActive = Boolean(snap.safety && snap.safety.fgcEngaged);
+      fgcMat.emissive.setHex(fgcActive ? 0xff2a00 : 0x000000);
+      fgcMat.emissiveIntensity = fgcActive ? 1.4 : 0;
 
       // Spin all 12 Otis 6261C roller guide wheels in exact sync with car travel
       for (let i = 0; i < rollerWheels.length; i += 1) {

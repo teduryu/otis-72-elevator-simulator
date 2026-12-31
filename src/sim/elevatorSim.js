@@ -3,6 +3,7 @@ import { Selector6850BJ } from './selector6850.js';
 import { DoorOperator6970A } from './door6970.js';
 import { Controller69UA } from './controller69UA.js';
 import { TractionMechanics } from './mechanics.js';
+import { SafetySystem } from './safetySystem.js';
 
 /**
  * Top-level deterministic 120 Hz Headless Elevator Simulation Kernel.
@@ -19,15 +20,18 @@ export class ElevatorSimulation {
     this.door = new DoorOperator6970A();
     this.controller = new Controller69UA();
     this.mechanics = new TractionMechanics();
+    this.safety = new SafetySystem();
 
     this.selector.update(this.mechanics.carY);
   }
 
   pressCarCall(floor) {
+    if (this.safety.testMode !== 'NORMAL') return;
     this.controller.pressCarCall(floor);
   }
 
   pressHallCall(floor, dir) {
+    if (this.safety.testMode !== 'NORMAL') return;
     this.controller.pressHallCall(floor, dir);
   }
 
@@ -40,13 +44,87 @@ export class ElevatorSimulation {
   }
 
   requestDoorOpen() {
-    if (this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.05) {
+    if (this.safety.testMode === 'NORMAL' && this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.05) {
       this.door.requestOpen();
     }
   }
 
   requestDoorClose() {
     this.door.requestClose();
+  }
+
+  // --- Phase 5 Safety Test Sandbox & Inspection Controls ---
+
+  startOverspeedTest() {
+    this.safety.setTestMode('OVERSPEED_TEST');
+    this.controller.eStop = false;
+    this.controller.carCalls.clear();
+    this.controller.hallUpCalls.clear();
+    this.controller.hallDownCalls.clear();
+    this.controller.setRelaysIdle(true);
+    this.controller.phase = 'OVERSPEED_TEST';
+    this.door.state = 'CLOSED';
+    this.door.progress = 0;
+    this.door.interlockClosed = true;
+    // Place full-load car at 9F and release brake for overspeed free-fall/runaway test
+    this.mechanics.setPassengerLoad(1588);
+    this.mechanics.carY = this.selector.getFloorY(9);
+    this.mechanics.carV = 0;
+    this.drive.mgState = 'DELTA_RUN';
+    this.drive.mgRpm = 1800;
+    this.selector.update(this.mechanics.carY);
+  }
+
+  startBufferTest() {
+    this.safety.setTestMode('BUFFER_TEST');
+    this.controller.eStop = false;
+    this.controller.carCalls.clear();
+    this.controller.hallUpCalls.clear();
+    this.controller.hallDownCalls.clear();
+    this.controller.setRelaysIdle(true);
+    this.controller.phase = 'BUFFER_TEST';
+    this.door.state = 'CLOSED';
+    this.door.progress = 0;
+    this.door.interlockClosed = true;
+    // Place car at 3F, spin up MG, drive downward into Otis 2220 oil buffer at ~500 fpm
+    this.mechanics.setPassengerLoad(1588);
+    this.mechanics.carY = this.selector.getFloorY(3);
+    this.mechanics.carV = 0;
+    this.drive.mgState = 'DELTA_RUN';
+    this.drive.mgRpm = 1800;
+    this.selector.update(this.mechanics.carY);
+  }
+
+  setInspectionMode(enabled) {
+    if (enabled) {
+      this.safety.setTestMode('INSPECTION');
+      this.controller.carCalls.clear();
+      this.controller.hallUpCalls.clear();
+      this.controller.hallDownCalls.clear();
+      this.controller.setRelaysIdle(true);
+      this.controller.phase = 'INSPECTION';
+      this.door.requestClose();
+    } else {
+      this.resetSafety();
+    }
+  }
+
+  setInspectionCommand(dir) {
+    this.safety.insCmdDir = dir > 0 ? 1 : dir < 0 ? -1 : 0;
+  }
+
+  resetSafety() {
+    this.safety.reset();
+    this.controller.eStop = false;
+    this.controller.setRelaysIdle(false);
+    this.controller.phase = 'IDLE';
+    this.controller.targetFloor = null;
+    // If car was compressed into pit buffer, lift cleanly back to 1F sill
+    if (this.mechanics.carY < this.selector.bottomFloorY - 0.1) {
+      this.mechanics.carY = this.selector.bottomFloorY;
+      this.mechanics.carV = 0;
+    }
+    this.selector.update(this.mechanics.carY);
   }
 
   /**
@@ -58,43 +136,118 @@ export class ElevatorSimulation {
     // 1. Update 6850BJ selector from current car Y
     this.selector.update(this.mechanics.carY);
 
-    // 2. Evaluate 69UA relay logic
-    this.controller.step(dt, {
+    // 2. Step Safety System (Type F Governor, Type B FGC, Otis 2220 Oil Buffer)
+    const safetyOut = this.safety.step(dt, {
       carY: this.mechanics.carY,
       carV: this.mechanics.carV,
-      selector: this.selector,
-      drive: this.drive,
-      door: this.door,
+      carA: this.mechanics.carA,
+      totalCarMass: this.mechanics.getTotalCarMass(),
     });
 
-    // 3. Step 6970A door operator & 6940A interlock
-    const allowOpen = this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.05;
+    // 3. Evaluate 69UA relay logic OR active Sandbox Test Mode
+    let dir = 0;
+    let targetVoltageRatio = 0;
+    let brakeEnergized = false;
+    let suicideClosed = true;
+    let mgRunCmd = false;
+
+    if (this.safety.testMode === 'NORMAL') {
+      if (safetyOut.safetyStringOpen) {
+        this.controller.setRelaysIdle(false);
+        this.controller.phase = 'SAFETY_TRIP';
+      } else {
+        this.controller.step(dt, {
+          carY: this.mechanics.carY,
+          carV: this.mechanics.carV,
+          selector: this.selector,
+          drive: this.drive,
+          door: this.door,
+        });
+      }
+      dir = this.controller.relays.UP ? 1 : this.controller.relays.DOWN ? -1 : 0;
+      targetVoltageRatio = this.controller.targetVoltageRatio;
+      brakeEnergized = this.controller.relays.BK;
+      suicideClosed = this.controller.relays.SUICIDE;
+      mgRunCmd = this.controller.relays.MG;
+    } else if (this.safety.testMode === 'OVERSPEED_TEST') {
+      // Simulate runaway overspeed descent until Type F governor trips electrical (563) & mechanical FGC (600 fpm)
+      mgRunCmd = true;
+      const tripped = this.safety.govMechanicalTripped;
+      dir = tripped ? 0 : -1;
+      targetVoltageRatio = tripped ? 0 : 1.25;
+      // Hold machine brake open during ASME Type B FGC test so the rail safety clamps alone arrest the car
+      brakeEnergized = true;
+      suicideClosed = tripped;
+      this.controller.relays.MG = true;
+      this.controller.relays.DOWN = !tripped;
+      this.controller.relays.UP = false;
+      this.controller.relays.BK = brakeEnergized;
+      this.controller.relays.HS = !tripped;
+      this.controller.relays.SUICIDE = suicideClosed;
+      this.controller.phase = tripped ? 'FGC_CLAMPED' : 'OVERSPEED_RUNAWAY';
+    } else if (this.safety.testMode === 'BUFFER_TEST') {
+      // Drive car downward into pit Otis 2220 oil buffer until buffer switch trips
+      mgRunCmd = true;
+      const hit = this.safety.bufferSwitchTripped;
+      dir = hit ? 0 : -1;
+      targetVoltageRatio = hit ? 0 : 1.0;
+      brakeEnergized = !hit;
+      suicideClosed = hit;
+      this.controller.relays.MG = true;
+      this.controller.relays.DOWN = !hit;
+      this.controller.relays.UP = false;
+      this.controller.relays.BK = brakeEnergized;
+      this.controller.relays.HS = !hit;
+      this.controller.relays.SUICIDE = suicideClosed;
+      this.controller.phase = hit ? 'BUFFER_STRUCK' : 'BUFFER_APPROACH';
+    } else if (this.safety.testMode === 'INSPECTION') {
+      // Top-of-Car low-speed Inspection Mode (~75 fpm = 15% of 500 fpm)
+      mgRunCmd = true;
+      const insDir = this.door.interlockClosed && !this.controller.eStop ? this.safety.insCmdDir : 0;
+      const canRun = insDir !== 0 && this.drive.mgState === 'DELTA_RUN';
+      dir = canRun ? insDir : 0;
+      targetVoltageRatio = canRun ? 0.16 : 0;
+      brakeEnergized = canRun;
+      suicideClosed = !canRun;
+      this.controller.relays.MG = true;
+      this.controller.relays.UP = canRun && insDir > 0;
+      this.controller.relays.DOWN = canRun && insDir < 0;
+      this.controller.relays.BK = brakeEnergized;
+      this.controller.relays.ACCEL_1 = canRun;
+      this.controller.relays.ACCEL_2 = false;
+      this.controller.relays.ACCEL_3 = false;
+      this.controller.relays.ACCEL_4 = false;
+      this.controller.relays.HS = false;
+      this.controller.relays.SUICIDE = suicideClosed;
+      this.controller.phase = canRun ? (insDir > 0 ? 'INS_UP' : 'INS_DOWN') : 'INS_IDLE';
+    }
+
+    // 4. Step 6970A door operator & 6940A interlock
+    const allowOpen = this.safety.testMode === 'NORMAL' && this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.05;
     this.door.step(dt, allowOpen);
 
-    // 4. Step MG set & Ward-Leonard UMV drive
-    const dir = this.controller.relays.UP ? 1 : this.controller.relays.DOWN ? -1 : 0;
+    // 5. Step MG set & Ward-Leonard UMV drive
     this.drive.step(dt, {
-      mgRunCmd: this.controller.relays.MG,
+      mgRunCmd,
       direction: dir,
-      targetVoltageRatio: this.controller.targetVoltageRatio,
-      suicideClosed: this.controller.relays.SUICIDE,
+      targetVoltageRatio,
+      suicideClosed,
       doorClosed: this.door.interlockClosed,
       driveOmegaRadS: this.mechanics.getDriveOmegaRadS(),
     });
 
-    // 5. Step mechanical plant (#72 torque + brake + car/CWT dynamics)
+    // 6. Step mechanical plant (#72 torque + brake + FGC clamp + Otis 2220 oil buffer)
     this.mechanics.step(dt, {
       emTorqueNm: this.drive.getElectromagneticTorque(),
-      brakeEnergized: this.controller.relays.BK,
+      brakeEnergized,
+      fgcForceUpN: safetyOut.fgcForceUpN,
+      bufferForceUpN: safetyOut.bufferForceUpN,
+      allowBufferTravel: this.safety.testMode === 'BUFFER_TEST',
     });
 
-    // Refresh selector post-step for consistent snapshot
     this.selector.update(this.mechanics.carY);
   }
 
-  /**
-   * Advance by arbitrary frame delta [s] using fixed-step accumulation.
-   */
   update(frameDt) {
     const clamped = Math.min(0.1, Math.max(0, frameDt));
     this.accumulator += clamped;
@@ -112,6 +265,7 @@ export class ElevatorSimulation {
       door: this.door.getState(),
       controller: this.controller.getState(),
       mechanics: this.mechanics.getState(),
+      safety: this.safety.getState(),
     };
   }
 }
