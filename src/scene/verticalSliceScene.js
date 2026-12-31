@@ -250,6 +250,31 @@ export class VerticalSliceScene {
   }
 
   /**
+   * Expose active camera world position & forward vector for F-10 Spatial Audio.
+   * Reuses internal scratch objects to avoid per-frame GC allocations.
+   */
+  getAudioListener() {
+    if (!this._audioFwd) {
+      this._audioFwd = new THREE.Vector3(0, 0, -1);
+      this._audioListener = {
+        position: { x: 0, y: 0, z: 0 },
+        forward: { x: 0, y: 0, z: -1 },
+        cameraMode: this.cameraMode,
+      };
+    }
+    this.camera.getWorldDirection(this._audioFwd);
+    const p = this.camera.position;
+    this._audioListener.position.x = p.x;
+    this._audioListener.position.y = p.y;
+    this._audioListener.position.z = p.z;
+    this._audioListener.forward.x = this._audioFwd.x;
+    this._audioListener.forward.y = this._audioFwd.y;
+    this._audioListener.forward.z = this._audioFwd.z;
+    this._audioListener.cameraMode = this.cameraMode;
+    return this._audioListener;
+  }
+
+  /**
    * Apply headless simulation snapshot to all 3D transforms.
    */
   syncFromSnapshot(snap) {
