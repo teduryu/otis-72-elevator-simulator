@@ -2,6 +2,8 @@ import { POWER_CONTROL_SPEC, MACHINE_72_SPEC, computeDerivedKinematics } from '.
 
 /**
  * Ward-Leonard Unit Multi-Voltage (UMV) DC Drive & Motor-Generator (MG) Set Model.
+ * Includes Y-Delta starter contactors, auto idle shutdown, regenerative braking,
+ * and rear cast-iron grid resistor thermal state.
  * Strictly Three.js-independent.
  */
 export class WardLeonardDrive {
@@ -36,6 +38,9 @@ export class WardLeonardDrive {
     this.isRegenerating = false;
     this.suicideActive = true;
     this.hoistFieldRatio = mg.standingHoistFieldRatio.value;
+
+    // Rear cast-iron grid resistor normalized temperature (0 = ambient, 1 = glowing hot)
+    this.gridResistorTempNorm = 0;
   }
 
   fieldCurrentToVoltage(absFieldA) {
@@ -82,9 +87,12 @@ export class WardLeonardDrive {
       }
     } else if (this.mgState === 'DELTA_RUN') {
       const loadFrac = Math.min(1, Math.abs(this.armatureCurrentA) / this.maxLoopCurrent);
-      const targetRpm = this.syncRpm - (this.syncRpm - this.minLoadedRpm) * loadFrac;
+      // During regenerative braking, induction motor runs slightly above synchronous 1800 RPM (negative slip)
+      const regenBoost = this.isRegenerating ? 22 * loadFrac : 0;
+      const targetRpm = this.syncRpm - (this.syncRpm - this.minLoadedRpm) * loadFrac + regenBoost;
       this.mgRpm += (targetRpm - this.mgRpm) * Math.min(1, dt * 8);
     } else {
+      // Realistic heavy rotor coast-down inertia
       this.mgRpm = Math.max(0, this.mgRpm - 320 * dt);
     }
 
@@ -124,6 +132,16 @@ export class WardLeonardDrive {
       this.armatureCurrentA = Math.max(-this.maxLoopCurrent, Math.min(this.maxLoopCurrent, rawI));
       this.isRegenerating = this.armatureCurrentA * this.backEmfV < -50;
     }
+
+    // Cast-iron grid resistor thermal balance: heats during Wye start, acceleration/deceleration & regen
+    const currentRatio = Math.abs(this.armatureCurrentA) / this.ratedArmatureA;
+    const wyeHeat = this.mgState === 'WYE_START' ? 0.35 : 0;
+    const fieldStepHeat = !this.suicideActive && cmd.targetVoltageRatio > 0.05 && cmd.targetVoltageRatio < 0.95 ? 0.25 : 0;
+    const regenHeat = this.isRegenerating ? 0.3 : 0;
+    const heatInput = Math.min(1, currentRatio * currentRatio * 0.42 + wyeHeat + fieldStepHeat + regenHeat);
+    const tauThermal = heatInput > this.gridResistorTempNorm ? 5.5 : 14.0;
+    this.gridResistorTempNorm += ((heatInput - this.gridResistorTempNorm) / tauThermal) * dt;
+    this.gridResistorTempNorm = Math.max(0, Math.min(1, this.gridResistorTempNorm));
   }
 
   getElectromagneticTorque() {
@@ -135,6 +153,9 @@ export class WardLeonardDrive {
       mgState: this.mgState,
       mgRpm: this.mgRpm,
       mgShaftAngleRad: this.mgShaftAngleRad,
+      wyeContactorClosed: this.mgState === 'WYE_START',
+      deltaContactorClosed: this.mgState === 'DELTA_RUN',
+      idleCountdownSec: this.mgState !== 'OFF' ? Math.max(0, this.idleShutdownSec - this.idleTimer) : 0,
       shuntFieldA: this.shuntFieldA,
       seriesCompV: this.seriesCompV,
       generatorVoltageV: this.generatorVoltageV,
@@ -143,6 +164,7 @@ export class WardLeonardDrive {
       isRegenerating: this.isRegenerating,
       suicideActive: this.suicideActive,
       hoistFieldRatio: this.hoistFieldRatio,
+      gridResistorTempNorm: this.gridResistorTempNorm,
     };
   }
 }

@@ -2,6 +2,8 @@ import { BUILDING_SPEC } from '../specs/index.js';
 
 /**
  * Otis 69UA / UCL Electromechanical Relay Logic Controller + 2040/TD74 Touch Call Registry.
+ * Upper panel: MG, UP, DOWN, BK, HS, ACCEL_1..4, SUICIDE
+ * Lower panel: Y, DELTA, DO, DC, LU, LD, SF, DL, OL
  * Strictly Three.js-independent.
  */
 export class Controller69UA {
@@ -20,8 +22,9 @@ export class Controller69UA {
     this.phase = 'IDLE'; // 'IDLE' | 'WAIT_MG' | 'CLOSE_DOOR' | 'ACCEL' | 'CRUISE' | 'DECEL' | 'LEVELING' | 'STOPPED_DOOR'
     this.eStop = false;
 
-    // Physical relay states (drives 3D contactor animation & Ward-Leonard field steps)
+    // Physical relay states (drives 3D upper & lower 69UA slate panel contactors)
     this.relays = {
+      // Upper slate panel (10 primary drive/brake/acceleration contactors)
       MG: false,
       UP: false,
       DOWN: false,
@@ -32,6 +35,17 @@ export class Controller69UA {
       ACCEL_4: false,
       HS: false, // High Speed relay
       SUICIDE: true, // NC suicide contacts (true = closed / killing residual voltage)
+
+      // Lower slate panel (9 starter, door, leveling, safety & overload relays)
+      Y: false, // Y-Delta starter Wye contactor
+      DELTA: false, // Y-Delta starter Delta run contactor
+      DO: false, // 6970A Door Open relay
+      DC: false, // 6970A Door Close relay
+      LU: false, // 6850BJ Up-Leveling relay
+      LD: false, // 6850BJ Down-Leveling relay
+      SF: true, // Safety String relay (true = intact)
+      DL: true, // 6940A Door Interlock relay (true = all doors locked)
+      OL: false, // Armature Overload / Current-Limit relay
     };
 
     this.targetVoltageRatio = 0;
@@ -97,7 +111,25 @@ export class Controller69UA {
     this.relays.ACCEL_4 = false;
     this.relays.HS = false;
     this.relays.SUICIDE = true;
+    this.relays.LU = false;
+    this.relays.LD = false;
     this.targetVoltageRatio = 0;
+  }
+
+  /**
+   * Synchronize lower-panel auxiliary relays directly from physical drive, door,
+   * selector, and safety-string states across all operating modes.
+   */
+  syncAuxiliaryRelays({ drive, door, selector, safetyStringOpen }) {
+    this.relays.Y = drive.mgState === 'WYE_START';
+    this.relays.DELTA = drive.mgState === 'DELTA_RUN';
+    this.relays.DO = door.state === 'OPENING';
+    this.relays.DC = door.state === 'CLOSING';
+    this.relays.LU = this.phase === 'LEVELING' && (this.relays.UP || Boolean(selector && selector.upLevelContact));
+    this.relays.LD = this.phase === 'LEVELING' && (this.relays.DOWN || Boolean(selector && selector.downLevelContact));
+    this.relays.SF = !this.eStop && !safetyStringOpen;
+    this.relays.DL = Boolean(door.interlockClosed);
+    this.relays.OL = Math.abs(drive.armatureCurrentA) > 270;
   }
 
   /**

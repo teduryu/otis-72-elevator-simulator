@@ -4,6 +4,11 @@ import { POWER_CONTROL_SPEC } from '../../specs/index.js';
 /**
  * High-detail L2/L3 3D Builder for the Otis Inline 3-Machine DC Motor-Generator (MG) Set
  * (4-pole 1,800 RPM AC Induction Motor + Ward-Leonard Main DC Generator + 115 V DC Exciter).
+ *
+ * Stage 1 Authentic Operation:
+ * - Visible Y-Delta starter status beacon & regenerative braking reverse-power cyan pulse
+ * - Stationary 4-brush DC generator commutator rigging with live load/regen micro-sparks
+ * - Realistic heavy-rotor coast-down & cooling fan spin-down synced to mgShaftAngleRad
  */
 export function buildMgSet(mats, { mrY }) {
   const mgSpec = POWER_CONTROL_SPEC.mgSet;
@@ -111,6 +116,38 @@ export function buildMgSet(mats, { mrY }) {
     rotorGroup.add(blade);
   }
 
+  // --- 5. Stationary DC Generator Brush Rigging & Live Commutator Micro-Sparks ---
+  const genBrushRig = new THREE.Group();
+  genBrushRig.position.set(0, shaftY, 0.4);
+  const genRocker = new THREE.Mesh(new THREE.TorusGeometry(0.175, 0.012, 8, 24), mats.castIron);
+  genBrushRig.add(genRocker);
+
+  const genSparks = [];
+  const sparkGeo = new THREE.SphereGeometry(0.0085, 8, 8);
+  for (let b = 0; b < 4; b += 1) {
+    const ang = (b / 4) * Math.PI * 2 + Math.PI / 4;
+    const holder = new THREE.Group();
+    holder.rotation.z = ang;
+
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.042, 0.065), mats.brass);
+    box.position.set(0, 0.15, 0);
+    holder.add(box);
+
+    const carbon = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.03, 0.048), mats.carbonBrush);
+    carbon.position.set(0, 0.132, 0);
+    holder.add(carbon);
+
+    const sMat = new THREE.MeshBasicMaterial({ color: 0xa5f3fc, transparent: true, opacity: 0 });
+    const sp = new THREE.Mesh(sparkGeo, sMat);
+    sp.position.set(0.008, 0.126, 0);
+    holder.add(sp);
+    genSparks.push({ mesh: sp, mat: sMat, phase: b * 1.91 });
+
+    genBrushRig.add(holder);
+  }
+  root.add(genBrushRig);
+
+  // --- 6. Y-Delta Starter & Regenerative Braking Status Beacons ---
   const mgGlowMat = new THREE.MeshStandardMaterial({
     color: 0x203528,
     emissive: 0x000000,
@@ -119,6 +156,15 @@ export function buildMgSet(mats, { mrY }) {
   const mgBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 12), mgGlowMat);
   mgBeacon.position.set(0.26, shaftY + 0.16, -0.54);
   root.add(mgBeacon);
+
+  const regenMat = new THREE.MeshStandardMaterial({
+    color: 0x163240,
+    emissive: 0x000000,
+    roughness: 0.25,
+  });
+  const regenBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 10), regenMat);
+  regenBeacon.position.set(0.26, shaftY + 0.16, -0.46);
+  root.add(regenBeacon);
 
   return {
     root,
@@ -132,6 +178,32 @@ export function buildMgSet(mats, { mrY }) {
         mgGlowMat.emissive.setHex(0xf59e0b);
       } else {
         mgGlowMat.emissive.setHex(0x000000);
+      }
+
+      // Regenerative braking reverse-power indicator (glows bright cyan when returning power to AC mains)
+      if (drv.isRegenerating) {
+        const pulse = 0.65 + 0.35 * Math.sin(snap.simTime * 14.0);
+        regenMat.emissive.setRGB(0.08 * pulse, 0.78 * pulse, 0.95 * pulse);
+      } else {
+        regenMat.emissive.setHex(0x000000);
+      }
+
+      // DC generator commutator micro-sparking under armature load
+      const absA = Math.abs(drv.armatureCurrentA);
+      if (drv.mgRpm > 400 && absA > 55) {
+        const loadFrac = Math.min(1, (absA - 55) / 200);
+        for (let i = 0; i < genSparks.length; i += 1) {
+          const sp = genSparks[i];
+          const flicker = Math.max(0, Math.sin(snap.simTime * 131.0 + sp.phase) * Math.sin(snap.simTime * 59.0 + sp.phase));
+          const vis = flicker * loadFrac;
+          sp.mat.color.setHex(drv.isRegenerating ? 0x67e8f9 : 0xbae6fd);
+          sp.mat.opacity = vis * 0.9;
+          sp.mesh.scale.setScalar(0.5 + vis * 1.2);
+        }
+      } else {
+        for (let i = 0; i < genSparks.length; i += 1) {
+          genSparks[i].mat.opacity = 0;
+        }
       }
     },
   };

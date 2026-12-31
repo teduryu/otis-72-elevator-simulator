@@ -1,18 +1,32 @@
 import * as THREE from 'three';
 import { POWER_CONTROL_SPEC } from '../../specs/index.js';
 
-const RELAY_LAYOUT = [
-  { key: 'MG', label: 'MG' },
-  { key: 'UP', label: 'UP' },
-  { key: 'DOWN', label: 'DN' },
-  { key: 'BK', label: 'BK' },
-  { key: 'HS', label: 'HS' },
-  { key: 'ACCEL_1', label: 'A1' },
-  { key: 'ACCEL_2', label: 'A2' },
-  { key: 'ACCEL_3', label: 'A3' },
-  { key: 'ACCEL_4', label: 'A4' },
-  { key: 'SUICIDE', label: 'SUI' },
+const UPPER_RELAY_LAYOUT = [
+  { key: 'MG', label: 'MG', row: 0, col: 0 },
+  { key: 'UP', label: 'UP', row: 0, col: 1 },
+  { key: 'DOWN', label: 'DN', row: 0, col: 2 },
+  { key: 'BK', label: 'BK', row: 0, col: 3 },
+  { key: 'HS', label: 'HS', row: 0, col: 4 },
+  { key: 'ACCEL_1', label: 'A1', row: 1, col: 0 },
+  { key: 'ACCEL_2', label: 'A2', row: 1, col: 1 },
+  { key: 'ACCEL_3', label: 'A3', row: 1, col: 2 },
+  { key: 'ACCEL_4', label: 'A4', row: 1, col: 3 },
+  { key: 'SUICIDE', label: 'SUI', row: 1, col: 4 },
 ];
+
+const LOWER_RELAY_LAYOUT = [
+  { key: 'Y', label: 'Y', row: 2, col: 0 },
+  { key: 'DELTA', label: 'Δ', row: 2, col: 1 },
+  { key: 'DO', label: 'DO', row: 2, col: 2 },
+  { key: 'DC', label: 'DC', row: 2, col: 3 },
+  { key: 'LU', label: 'LU', row: 2, col: 4 },
+  { key: 'LD', label: 'LD', row: 3, col: 0 },
+  { key: 'SF', label: 'SF', row: 3, col: 1 },
+  { key: 'DL', label: 'DL', row: 3, col: 2 },
+  { key: 'OL', label: 'OL', row: 3, col: 3 },
+];
+
+const ALL_RELAYS = [...UPPER_RELAY_LAYOUT, ...LOWER_RELAY_LAYOUT];
 
 function createLabelTexture(text) {
   const canvas = document.createElement('canvas');
@@ -35,9 +49,14 @@ function createLabelTexture(text) {
 }
 
 /**
- * High-detail L2/L3 3D Builder for the Otis 69UA / UCL Open-Frame Relay Controller
- * with articulated Otis 6830-series contactors (127 x 252 x 148 mm), rear cast-iron
- * grid resistors, and live DC switching arc flashes on contactor dropout.
+ * High-detail L2/L3 3D Builder for the Otis 69UA / UCL Open-Frame Relay Controller.
+ *
+ * Stage 1 Authentic Operation:
+ * - Upper slate panel: 10 primary Otis 6830-series contactors (MG, UP, DN, BK, HS, A1–A4, SUI)
+ * - Lower slate panel: 9 auxiliary relays (Y, Δ, DO, DC, LU, LD, SF, DL, OL)
+ * - Realistic ~20 ms armature mechanical travel with contact bounce on closure
+ * - Magnetic blowout chute upward DC arc stretch & extinction on dropout
+ * - Rear cast-iron grid resistor banks glow subtly warm under heavy starting/regen load
  */
 export function buildController69UA(mats, { mrY }) {
   const ctrl = POWER_CONTROL_SPEC.controller;
@@ -58,7 +77,7 @@ export function buildController69UA(mats, { mrY }) {
     }
   }
 
-  // Two dark slate / ebony-asbestos insulating panels aligned cleanly behind both contactor rows
+  // Two dark slate / ebony-asbestos insulating panels aligned behind upper & lower contactor rows
   const upperSlate = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.96, panelW - 0.06), mats.slatePanel);
   upperSlate.position.set(-frameD / 2 + 0.03, 1.48, 0);
   root.add(upperSlate);
@@ -67,11 +86,13 @@ export function buildController69UA(mats, { mrY }) {
   lowerSlate.position.set(-frameD / 2 + 0.03, 0.58, 0);
   root.add(lowerSlate);
 
-  // Rear cast-iron grid resistor banks (field-weakening & starting resistance)
+  // Rear cast-iron grid resistor banks with dynamic thermal emissive material
+  const resistorMat = mats.darkSteel.clone();
+  resistorMat.emissive = new THREE.Color(0x000000);
   for (let row = 0; row < 3; row += 1) {
     const bankY = 0.55 + row * 0.45;
     for (let fin = 0; fin < 10; fin += 1) {
-      const grid = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 0.014), mats.darkSteel);
+      const grid = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.28, 0.014), resistorMat);
       grid.position.set(0.08, bankY, -0.42 + fin * 0.092);
       root.add(grid);
     }
@@ -89,42 +110,49 @@ export function buildController69UA(mats, { mrY }) {
   const contactors = {};
   const prevState = {};
   const arcTimers = {};
+  const armaturePos = {}; // 0 = open, 1 = closed (smooth mechanical stroke)
+  const bounceTimers = {}; // damped contact bounce after pick
 
   // Shared arc point light (physical candela scale for vivid blue-white DC arc)
   const arcLight = new THREE.PointLight(0x7dd3fc, 0, 2.8);
   arcLight.position.set(-frameD / 2 - 0.22, 1.3, 0);
   root.add(arcLight);
 
-  RELAY_LAYOUT.forEach((item, i) => {
-    const col = i % 5;
-    const row = Math.floor(i / 5);
-    const cz = -0.44 + col * 0.22;
-    const cy = row === 0 ? 1.7 : 1.24;
+  const rowYMap = [1.7, 1.24, 0.74, 0.42];
+
+  ALL_RELAYS.forEach((item) => {
+    const isLower = item.row >= 2;
+    const scaleY = isLower ? 0.68 : 1.0;
+    const scaleZ = isLower ? 0.85 : 1.0;
+    const unitCh = ch * scaleY;
+    const unitCw = cw * scaleZ;
+    const cz = item.row === 3 ? -0.33 + item.col * 0.22 : -0.44 + item.col * 0.22;
+    const cy = rowYMap[item.row];
 
     const unit = new THREE.Group();
     unit.position.set(-frameD / 2, cy, cz);
 
-    const base = new THREE.Mesh(new THREE.BoxGeometry(0.02, ch, cw), mats.darkSteel);
+    const base = new THREE.Mesh(new THREE.BoxGeometry(0.02, unitCh, unitCw), mats.darkSteel);
     unit.add(base);
 
-    const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.08, 16), mats.coilCopperWrap);
+    const coil = new THREE.Mesh(new THREE.CylinderGeometry(0.032 * scaleZ, 0.032 * scaleZ, 0.072, 14), mats.coilCopperWrap);
     coil.rotation.z = Math.PI / 2;
-    coil.position.set(-0.055, -0.055, 0);
+    coil.position.set(-0.05, -0.048 * scaleY, 0);
     unit.add(coil);
 
-    const chute = new THREE.Mesh(new THREE.BoxGeometry(cd * 0.72, 0.075, cw * 0.65), mats.bakelite);
-    chute.position.set(-cd * 0.42, 0.072, 0);
+    const chute = new THREE.Mesh(new THREE.BoxGeometry(cd * 0.7, 0.068 * scaleY, unitCw * 0.65), mats.bakelite);
+    chute.position.set(-cd * 0.4, 0.065 * scaleY, 0);
     unit.add(chute);
 
     const clapperPivot = new THREE.Group();
-    clapperPivot.position.set(-0.03, -0.095, 0);
+    clapperPivot.position.set(-0.03, -0.085 * scaleY, 0);
 
-    const clapperArm = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.14, 0.048), mats.machinedSteel);
-    clapperArm.position.set(-0.06, 0.07, 0);
+    const clapperArm = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.13 * scaleY, 0.044 * scaleZ), mats.machinedSteel);
+    clapperArm.position.set(-0.055, 0.065 * scaleY, 0);
     clapperPivot.add(clapperArm);
 
-    const copperFinger = new THREE.Mesh(new THREE.BoxGeometry(0.014, contactLen, 0.028), mats.copper);
-    copperFinger.position.set(-0.045, 0.125, 0);
+    const copperFinger = new THREE.Mesh(new THREE.BoxGeometry(0.013, contactLen * scaleY, 0.025 * scaleZ), mats.copper);
+    copperFinger.position.set(-0.042, 0.115 * scaleY, 0);
     clapperPivot.add(copperFinger);
 
     unit.add(clapperPivot);
@@ -134,25 +162,36 @@ export function buildController69UA(mats, { mrY }) {
       transparent: true,
       opacity: 0,
     });
-    const arcMesh = new THREE.Mesh(new THREE.SphereGeometry(0.028, 10, 10), arcMat);
-    arcMesh.position.set(-0.09, 0.072, 0);
+    const arcBaseY = 0.065 * scaleY;
+    const arcMesh = new THREE.Mesh(new THREE.SphereGeometry(0.025 * scaleZ, 10, 10), arcMat);
+    arcMesh.position.set(-0.09, arcBaseY, 0);
     unit.add(arcMesh);
 
     const tagMat = new THREE.MeshBasicMaterial({ map: createLabelTexture(item.label) });
-    const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.085, 0.032), tagMat);
+    const tag = new THREE.Mesh(new THREE.PlaneGeometry(0.082 * scaleZ, 0.03), tagMat);
     tag.rotation.y = -Math.PI / 2;
-    tag.position.set(-0.015, ch / 2 + 0.026, 0);
+    tag.position.set(-0.015, unitCh / 2 + 0.022, 0);
     unit.add(tag);
 
     const jewelMat = new THREE.MeshStandardMaterial({ color: 0x26323e, emissive: 0x000000 });
-    const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.012, 10, 10), jewelMat);
-    jewel.position.set(-0.02, ch / 2 + 0.026, 0.056);
+    const jewel = new THREE.Mesh(new THREE.SphereGeometry(0.011, 10, 10), jewelMat);
+    jewel.position.set(-0.02, unitCh / 2 + 0.022, 0.052 * scaleZ);
     unit.add(jewel);
 
     root.add(unit);
-    contactors[item.key] = { clapperPivot, arcMesh, arcMat, jewelMat, worldY: cy, worldZ: cz };
+    contactors[item.key] = {
+      clapperPivot,
+      arcMesh,
+      arcMat,
+      arcBaseY,
+      jewelMat,
+      worldY: cy,
+      worldZ: cz,
+    };
     prevState[item.key] = false;
     arcTimers[item.key] = 0;
+    armaturePos[item.key] = 0;
+    bounceTimers[item.key] = 0;
   });
 
   let lastSimTime = 0;
@@ -168,33 +207,57 @@ export function buildController69UA(mats, { mrY }) {
       let arcY = 1.3;
       let arcZ = 0;
 
-      for (const item of RELAY_LAYOUT) {
-        const key = item.key;
+      for (let i = 0; i < ALL_RELAYS.length; i += 1) {
+        const key = ALL_RELAYS[i].key;
         const on = Boolean(relays[key]);
         const c = contactors[key];
 
+        // Trigger DC blowout arc on dropout; trigger mechanical bounce on pick
         if (prevState[key] && !on) {
-          arcTimers[key] = 0.13;
+          arcTimers[key] = 0.14;
+        } else if (!prevState[key] && on) {
+          bounceTimers[key] = 0.055;
         }
         prevState[key] = on;
 
         if (arcTimers[key] > 0) {
           arcTimers[key] = Math.max(0, arcTimers[key] - dt);
         }
+        if (bounceTimers[key] > 0) {
+          bounceTimers[key] = Math.max(0, bounceTimers[key] - dt);
+        }
 
-        c.clapperPivot.rotation.z = on ? -0.02 : 0.28;
+        // Smooth ~20 ms mechanical armature travel with damped contact bounce
+        const targetPos = on ? 1 : 0;
+        const strokeRate = on ? 55.0 : 42.0;
+        armaturePos[key] += (targetPos - armaturePos[key]) * Math.min(1, dt * strokeRate);
+        const bounce =
+          bounceTimers[key] > 0
+            ? Math.sin((0.055 - bounceTimers[key]) * 240.0) * (bounceTimers[key] / 0.055) * 0.06
+            : 0;
+        const effPos = Math.max(0, Math.min(1.05, armaturePos[key] - bounce));
+        c.clapperPivot.rotation.z = 0.28 - effPos * 0.3;
 
-        if (key === 'SUICIDE') {
+        // Color-coded pilot jewels
+        if (key === 'SUICIDE' || key === 'Y') {
           c.jewelMat.emissive.setHex(on ? 0xd97706 : 0x000000);
+        } else if (key === 'OL') {
+          c.jewelMat.emissive.setHex(on ? 0xef4444 : 0x000000);
+        } else if (key === 'SF' || key === 'DL') {
+          c.jewelMat.emissive.setHex(on ? 0x10b981 : 0x991b1b);
+        } else if (key === 'DO' || key === 'DC' || key === 'LU' || key === 'LD') {
+          c.jewelMat.emissive.setHex(on ? 0x38bdf8 : 0x000000);
         } else {
           c.jewelMat.emissive.setHex(on ? 0x22c55e : 0x000000);
         }
 
-        const arcIntensity = arcTimers[key] / 0.13;
-        c.arcMat.opacity = arcIntensity * 0.95;
-        c.arcMesh.scale.setScalar(0.6 + arcIntensity * 1.15);
-        if (arcIntensity > strongestArc) {
-          strongestArc = arcIntensity;
+        // Magnetic blowout chute: arc rises vertically and stretches before extinguishing
+        const arcFrac = arcTimers[key] / 0.14;
+        c.arcMat.opacity = arcFrac * 0.95;
+        c.arcMesh.position.y = c.arcBaseY + (1 - arcFrac) * 0.048;
+        c.arcMesh.scale.set(0.65 + arcFrac * 0.9, 0.7 + arcFrac * 1.65, 0.65 + arcFrac * 0.9);
+        if (arcFrac > strongestArc) {
+          strongestArc = arcFrac;
           arcY = c.worldY;
           arcZ = c.worldZ;
         }
@@ -202,6 +265,15 @@ export function buildController69UA(mats, { mrY }) {
 
       arcLight.intensity = strongestArc * 12.0;
       arcLight.position.set(-frameD / 2 - 0.18, arcY, arcZ);
+
+      // Rear cast-iron grid resistor thermal glow
+      const temp = snap.drive.gridResistorTempNorm ?? 0;
+      if (temp > 0.15) {
+        const g = Math.min(1, (temp - 0.15) / 0.85);
+        resistorMat.emissive.setRGB(g * 0.62, g * 0.14, g * 0.02);
+      } else {
+        resistorMat.emissive.setHex(0x000000);
+      }
     },
   };
 }

@@ -188,3 +188,65 @@ test('Architecture Guardrail: src/sim/ has zero imports of three.js', () => {
     assert.equal(/\bfrom\s+['"]three['"]/.test(content), false, `${file} must not import three`);
   }
 });
+
+test('Stage 1 Machine Room Authentic Ops: 2-stage #72 brake, 69UA lower-panel relays, 6850BJ advance, grid resistor heat & Type F rope clamp', () => {
+  const sim = new ElevatorSimulation();
+  sim.setPassengerLoad(1200);
+  sim.pressCarCall(6);
+
+  let sawPicking = false;
+  let sawHolding = false;
+  let sawSetting = false;
+  let sawY = false;
+  let sawDelta = false;
+  let sawDO = false;
+  let sawDLOpen = false;
+  let sawAdvanceLead = false;
+  let maxResistorTemp = 0;
+
+  for (let i = 0; i < 28 * 120; i += 1) {
+    sim.stepFixed();
+    const s = sim.getSnapshot();
+    if (s.mechanics.brakeStage === 'PICKING' && s.mechanics.brakeCoilCurrentA > 5.0) sawPicking = true;
+    if (s.mechanics.brakeStage === 'HOLDING' && s.mechanics.brakeCoilCurrentA < 4.5) sawHolding = true;
+    if (s.mechanics.brakeStage === 'SETTING') sawSetting = true;
+    if (s.controller.relays.Y) sawY = true;
+    if (s.controller.relays.DELTA) sawDelta = true;
+    if (s.controller.relays.DO) sawDO = true;
+    if (!s.controller.relays.DL) sawDLOpen = true;
+    if (s.mechanics.carV > 1.0 && s.selector.advanceAngleRad > s.selector.piePlateAngleRad + 0.2) {
+      sawAdvanceLead = true;
+    }
+    if (s.drive.gridResistorTempNorm > maxResistorTemp) maxResistorTemp = s.drive.gridResistorTempNorm;
+    if (sawDO && sawSetting) break;
+  }
+
+  assert.equal(sawPicking, true, '#72 brake must enter PICKING stage with high coil current');
+  assert.equal(sawHolding, true, '#72 brake must drop to HOLDING economy current once lifted');
+  assert.equal(sawSetting, true, '#72 brake must transition smoothly through SETTING stage');
+  assert.equal(sawY, true, '69UA lower-panel Y relay must energize during WYE_START');
+  assert.equal(sawDelta, true, '69UA lower-panel DELTA relay must energize during DELTA_RUN');
+  assert.equal(sawDO, true, '69UA lower-panel DO relay must energize while 6970A opens doors');
+  assert.equal(sawDLOpen, true, '69UA lower-panel DL relay must open when 6940A interlock unlocks');
+  assert.equal(sawAdvanceLead, true, '6850BJ Pie Plate must lead car elevation during upward travel');
+  assert.ok(maxResistorTemp > 0.15, `Cast-iron grid resistors must heat under load, got ${maxResistorTemp.toFixed(3)}`);
+
+  // E-Stop must drop SF (Safety String) relay immediately
+  sim.setEmergencyStop(true);
+  sim.stepFixed();
+  assert.equal(sim.getSnapshot().controller.relays.SF, false, 'SF relay must drop when E-Stop is active');
+
+  // Type F Governor jaw trip must arrest 3/8" governor rope speed while car still decelerates
+  sim.resetSafety();
+  sim.startOverspeedTest();
+  let sawRopeClampedWhileCarMoving = false;
+  for (let i = 0; i < 8 * 120; i += 1) {
+    sim.stepFixed();
+    const s = sim.getSnapshot();
+    if (s.mechanics.govJawClamped && Math.abs(s.mechanics.carV) > 0.5 && Math.abs(s.mechanics.governorRopeV) < 0.2) {
+      sawRopeClampedWhileCarMoving = true;
+      break;
+    }
+  }
+  assert.equal(sawRopeClampedWhileCarMoving, true, 'Type F jaws must clamp governor rope to zero while car still moves to pull FGC');
+});
