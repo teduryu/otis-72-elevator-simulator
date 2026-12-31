@@ -4,13 +4,13 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
   BUILDING_SPEC,
   computeBuildingElevations,
-  SAFETY_HOISTWAY_SPEC,
   CAR_LANDING_SPEC,
 } from '../specs/index.js';
 import { buildMachineRoomAssembly } from './machineRoom/index.js';
+import { buildHoistwayAssembly } from './hoistway/index.js';
 
 /**
- * Otis #72 Machine 3D Scene (Phase 2: High-Detail Machine Room + Cutaway Hoistway).
+ * Otis #72 Machine 3D Scene (Phase 3: High-Detail Machine Room + Hoistway, Pit & 2:1 Roping).
  * Reads simulation snapshots only — zero physics/control logic lives here.
  */
 export class VerticalSliceScene {
@@ -31,7 +31,6 @@ export class VerticalSliceScene {
     this.renderer.toneMappingExposure = 1.15;
     container.appendChild(this.renderer.domElement);
 
-    // Procedural studio/industrial IBL for metallic sheaves, copper commutator, and brass
     const pmrem = new THREE.PMREMGenerator(this.renderer);
     this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
     pmrem.dispose();
@@ -40,13 +39,26 @@ export class VerticalSliceScene {
     this.controls.enableDamping = true;
 
     this._setupLights();
-    this._buildHoistway();
+
+    // Phase 2 High-Detail Machine Room
     this.machineRoom = buildMachineRoomAssembly({ elev: this.elev });
     this.scene.add(this.machineRoom.root);
-    this._buildCarAndCounterweight();
-    this._buildDynamicRopes();
-    this.setCameraPreset('machine', this.elev.bottomFloorY);
 
+    // Phase 3 High-Detail Hoistway, Pit, ISO T-Rails, Counterweight & 6-Rope 2:1 Double-Wrap
+    this.hoistway = buildHoistwayAssembly({
+      elev: this.elev,
+      mats: this.machineRoom.mats,
+      driveWorldPos: this.machineRoom.driveWorldPos,
+      driveRadius: this.machineRoom.driveRadius,
+      secWorldPos: this.machineRoom.secWorldPos,
+      secRadius: this.machineRoom.secRadius,
+    });
+    this.scene.add(this.hoistway.root);
+
+    // Car Assembly (Phase 4 will upgrade cab, 6261C roller guides, FGC, 6970A/6940A)
+    this._buildCar();
+
+    this.setCameraPreset('machine', this.elev.bottomFloorY);
     window.addEventListener('resize', () => this._onResize());
   }
 
@@ -56,58 +68,17 @@ export class VerticalSliceScene {
     dir.position.set(14, 52, 22);
     this.scene.add(dir);
 
-    const fill = new THREE.DirectionalLight(0x9ec5e8, 0.4);
+    const fill = new THREE.DirectionalLight(0x9ec5e8, 0.42);
     fill.position.set(-12, 30, -16);
     this.scene.add(fill);
+
+    // Dedicated warm pit work light for inspecting Otis 2220 oil buffers & tension sheaves
+    const pitLight = new THREE.PointLight(0xffe7c2, 12.0, 10);
+    pitLight.position.set(0.8, 1.9, 0.6);
+    this.scene.add(pitLight);
   }
 
-  _buildHoistway() {
-    const w = BUILDING_SPEC.hoistwayWidthX.value;
-    const d = BUILDING_SPEC.hoistwayDepthZ.value;
-
-    const pitFloor = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.6, 0.2, d + 0.6),
-      new THREE.MeshStandardMaterial({ color: 0x2a313a, roughness: 0.9 })
-    );
-    pitFloor.position.set(0, -0.1, 0);
-    this.scene.add(pitFloor);
-
-    const shaftBox = new THREE.LineSegments(
-      new THREE.EdgesGeometry(new THREE.BoxGeometry(w, this.elev.machineRoomFloorY, d)),
-      new THREE.LineBasicMaterial({ color: 0x3b4d61, transparent: true, opacity: 0.5 })
-    );
-    shaftBox.position.set(0, this.elev.machineRoomFloorY / 2, 0);
-    this.scene.add(shaftBox);
-
-    const slabMat = new THREE.MeshStandardMaterial({ color: 0x232c36, transparent: true, opacity: 0.45 });
-    for (let i = 0; i < this.elev.floorElevations.length; i += 1) {
-      const y = this.elev.floorElevations[i];
-      const landing = new THREE.Mesh(new THREE.BoxGeometry(w + 1.2, 0.14, 1.1), slabMat);
-      landing.position.set(0, y - 0.07, d / 2 + 0.55);
-      this.scene.add(landing);
-    }
-
-    const railMat = new THREE.MeshStandardMaterial({ color: 0x8ea0b2, metalness: 0.75, roughness: 0.35 });
-    const railH = this.elev.machineRoomFloorY - 0.2;
-    const carRailX = CAR_LANDING_SPEC.cab.interiorWidthXEst.value / 2 + 0.14;
-    for (const sign of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.08, railH, 0.14), railMat);
-      rail.position.set(sign * carRailX, railH / 2, 0);
-      this.scene.add(rail);
-    }
-
-    const bufH = SAFETY_HOISTWAY_SPEC.oilBuffer.minStroke500fpm.value + 0.65;
-    const bufMat = new THREE.MeshStandardMaterial({ color: 0x2f5a45, metalness: 0.3, roughness: 0.6 });
-    const carBuf = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, bufH, 16), bufMat);
-    carBuf.position.set(0, bufH / 2, 0);
-    this.scene.add(carBuf);
-
-    const cwtBuf = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, bufH, 16), bufMat);
-    cwtBuf.position.set(0, bufH / 2, -0.92);
-    this.scene.add(cwtBuf);
-  }
-
-  _buildCarAndCounterweight() {
+  _buildCar() {
     const cab = CAR_LANDING_SPEC.cab;
     const w = cab.interiorWidthXEst.value;
     const h = cab.interiorHeightYEst.value;
@@ -161,25 +132,10 @@ export class VerticalSliceScene {
     this.carGroup.add(this.doorCrankPivot);
 
     this.scene.add(this.carGroup);
-
-    this.cwtGroup = new THREE.Group();
-    const cwtMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.35, 3.1, 0.24),
-      new THREE.MeshStandardMaterial({ color: 0x3b444f, metalness: 0.5, roughness: 0.65 })
-    );
-    this.cwtGroup.add(cwtMesh);
-    this.cwtGroup.position.set(0, this.elev.topFloorY, -0.92);
-    this.scene.add(this.cwtGroup);
   }
 
-  _buildDynamicRopes() {
-    const ropeMat = new THREE.LineBasicMaterial({ color: 0xcbd5e1 });
-    this.ropeGeo = new THREE.BufferGeometry();
-    // 9 control points wrapping tangentially over #72 Drive Sheave & Secondary Sheave rims
-    const positions = new Float32Array(9 * 3);
-    this.ropeGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-    this.ropeLine = new THREE.Line(this.ropeGeo, ropeMat);
-    this.scene.add(this.ropeLine);
+  setShaftMode(mode) {
+    this.hoistway.setShaftMode(mode);
   }
 
   setCameraPreset(mode, carY = this.elev.bottomFloorY) {
@@ -206,8 +162,8 @@ export class VerticalSliceScene {
       this.camera.position.set(2.2, carY + 3.4, 2.6);
       this.controls.target.set(0, carY + 2.6, 0.4);
     } else if (mode === 'pit') {
-      this.camera.position.set(3.0, 2.2, 3.6);
-      this.controls.target.set(0, 1.0, -0.2);
+      this.camera.position.set(2.6, 1.65, 2.9);
+      this.controls.target.set(-0.1, 0.85, -0.45);
     } else if (mode === 'landing') {
       this.camera.position.set(0.4, this.elev.bottomFloorY + 1.5, 4.4);
       this.controls.target.set(0, this.elev.bottomFloorY + 1.2, 0.6);
@@ -223,7 +179,6 @@ export class VerticalSliceScene {
     const d = snap.door;
 
     this.carGroup.position.y = m.carY;
-    this.cwtGroup.position.y = m.counterweightY;
     this.crossheadSheave.rotation.x = m.crossheadSheaveAngleRad;
 
     const halfW = CAR_LANDING_SPEC.doorOperator.clearOpeningWidth.value / 4;
@@ -232,34 +187,8 @@ export class VerticalSliceScene {
     this.doorCrankPivot.rotation.z = -d.crankAngleRad;
 
     this.machineRoom.update(snap);
+    this.hoistway.update(snap);
 
-    // Dynamic 2:1 Hoist Rope wrapping tangentially over #72 Drive & Secondary Sheave rims
-    const drvP = this.machineRoom.driveWorldPos;
-    const rD = this.machineRoom.driveRadius;
-    const secP = this.machineRoom.secWorldPos;
-    const rS = this.machineRoom.secRadius;
-    const carTopY = m.carY + CAR_LANDING_SPEC.cab.interiorHeightYEst.value + 0.42;
-    const cwtTopY = m.counterweightY + 1.55;
-    const pos = this.ropeGeo.attributes.position.array;
-    const pts = [
-      [0.25, this.elev.machineRoomFloorY - 0.3, 0.18],
-      [0.0, carTopY, 0.12],
-      [drvP.x, drvP.y, drvP.z + rD],
-      [drvP.x, drvP.y + rD, drvP.z],
-      [drvP.x, drvP.y, drvP.z - rD],
-      [secP.x, secP.y - rS, secP.z],
-      [secP.x, secP.y, secP.z - rS],
-      [0.0, cwtTopY, -0.92],
-      [0.25, this.elev.machineRoomFloorY - 0.3, -0.92],
-    ];
-    for (let i = 0; i < pts.length; i += 1) {
-      pos[i * 3] = pts[i][0];
-      pos[i * 3 + 1] = pts[i][1];
-      pos[i * 3 + 2] = pts[i][2];
-    }
-    this.ropeGeo.attributes.position.needsUpdate = true;
-
-    // Delta-Y follow tracking preserves user OrbitControls rotation & zoom around the moving car
     if (this.cameraMode === 'follow') {
       const deltaY = m.carY - this._lastFollowCarY;
       this.camera.position.y += deltaY;

@@ -23,6 +23,7 @@ export class TelemetryHud {
     this.sceneView = sceneView;
     this.floorButtons = new Map();
     this.relayEls = new Map();
+    this.shaftMode = 'cutaway';
 
     this._buildCopButtons();
     this._buildRelayStrip();
@@ -73,6 +74,16 @@ export class TelemetryHud {
       });
     });
 
+    const shaftBtn = document.getElementById('btn-shaft-mode');
+    if (shaftBtn) {
+      shaftBtn.addEventListener('click', () => {
+        this.shaftMode = this.shaftMode === 'cutaway' ? 'wireframe' : 'cutaway';
+        this.sceneView.setShaftMode(this.shaftMode);
+        shaftBtn.textContent =
+          this.shaftMode === 'cutaway' ? 'Shaft Walls: Cutaway (On)' : 'Shaft Walls: Wireframe Only';
+      });
+    }
+
     const slider = document.getElementById('load-slider');
     const label = document.getElementById('load-label');
     const updateLoad = () => {
@@ -88,12 +99,10 @@ export class TelemetryHud {
   update(snap) {
     const { mechanics: m, drive: drv, selector: sel, controller: ctrl, door: d } = snap;
 
-    // 2040/TD74 neon-orange call lamps
     for (const [floor, btn] of this.floorButtons.entries()) {
       btn.classList.toggle('lit', ctrl.carCalls.includes(floor));
     }
 
-    // 69UA relay LEDs
     for (const [key, el] of this.relayEls.entries()) {
       el.classList.toggle('on', Boolean(ctrl.relays[key]));
     }
