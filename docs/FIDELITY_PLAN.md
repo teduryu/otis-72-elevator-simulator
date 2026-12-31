@@ -6,7 +6,7 @@
 
 * **目標**: 1945–1979 年代 Otis #72 ギアレス巻上機設備（500 fpm / 3,500 lb / 2:1 ダブルラップ / Ward-Leonard MG / 69UA / 6850BJ / Type F / Type B FGC / 6970A / 6940A / 2040・TD74）を、物理・電気・安全回路・3D機構・空間音響・実機運転モードの細部まで破綻なく再現する。
 
-* **進捗サマリー**: **9 / 29 完了**（全 5 フェーズ・全 8 PR）
+* **進捗サマリー**: **22 / 29 完了**（全 5 フェーズ・全 8 PR）
 
 ## 1. 実装ミス・漏れを防ぐ 5 つの運用ガードレール
 
@@ -31,10 +31,10 @@
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
 | **PR-A1** | `[x]` DONE | SSOT 統一 & 安全回路接点の厳密化 | `specs/*`, `safetySystem.js`, `door6970.js`, `controller69UA.js`, `roping2to1.js`, `guideRails.js` | `F-01`〜`F-05` | +5 本 | なし | 
 | **PR-A2** | `[x]` DONE | 1LS/2LS 強制減速・CWT 緩衝器・FGC 作動連鎖 | `safetySystem.js`, `controller69UA.js`, `mechanics.js`, `pitEquipment.js` | `F-06`〜`F-09` | +5 本 | PR-A1 | 
-| **PR-B1** | `[ ]` TODO | 空間音響（Spatial Audio）& 実機サウンド拡充 | `elevatorAudio.js`, `verticalSliceScene.js`, `main.js` | `F-10`〜`F-12` | +4 本 | PR-A1 | 
-| **PR-C1** | `[ ]` TODO | Ward-Leonard & 69UA 実機電気ダイナミクス | `powerControl.js`, `wardLeonard.js`, `controller69UA.js`, `selector6850.js`, `mechanics.js` | `F-13`〜`F-16` | +6 本 | PR-A2 | 
-| **PR-C2** | `[ ]` TODO | トラクションスリップ & 6970A/6940A ドア力学 | `machine72.js`, `mechanics.js`, `door6970.js`, `carLanding.js`, `carSlingAndCab.js` | `F-17`〜`F-20` | +6 本 | PR-A1 | 
-| **PR-D1** | `[ ]` TODO | 機械室 & 昇降路・ピット 3D 機構ディテール | `scene/machineRoom/*`, `scene/hoistway/*`, `carSlingAndCab.js` | `F-21`, `F-22` | +4 本 | PR-A2 | 
+| **PR-B1** | `[x]` DONE | 空間音響（Spatial Audio）& 実機サウンド拡充 | `elevatorAudio.js`, `verticalSliceScene.js`, `main.js` | `F-10`〜`F-12` | +4 本 | PR-A1 | 
+| **PR-C1** | `[x]` DONE | Ward-Leonard & 69UA 実機電気ダイナミクス | `powerControl.js`, `wardLeonard.js`, `controller69UA.js`, `selector6850.js`, `mechanics.js` | `F-13`〜`F-16` | +6 本 | PR-A2 | 
+| **PR-C2** | `[x]` DONE | トラクションスリップ & 6970A/6940A ドア力学 | `machine72.js`, `mechanics.js`, `door6970.js`, `carLanding.js`, `carSlingAndCab.js` | `F-17`〜`F-20` | +6 本 | PR-A1 | 
+| **PR-D1** | `[x]` DONE | 機械室 & 昇降路・ピット 3D 機構ディテール | `scene/machineRoom/*`, `scene/hoistway/*`, `carSlingAndCab.js` | `F-21`, `F-22` | +4 本 | PR-A2 | 
 | **PR-D2** | `[ ]` TODO | かご・ドア・乗場意匠 & ライティング・PBR | `scene/carLanding/*`, `verticalSliceScene.js`, `materials.js` | `F-23`〜`F-25` | +4 本 | PR-C2 | 
 | **PR-E1** | `[ ]` TODO | 消防・独立・MG 自動停止・故障注入 & 実機復旧 | `elevatorSim.js`, `controller69UA.js`, `safetySystem.js`, `ui/*` | `F-26`〜`F-29` | +6 本 | PR-C1, C2, D2 | 
 
@@ -58,29 +58,29 @@
 
 | 状態 | ID | PR | 重要度 | 領域 | 項目名 | 対象ファイル | 現在の簡略化と実物再現要件 | 
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
-| `[ ]` | **F-10** | PR-B1 | Critical | Audio | カメラ位置・ゾーン別 Spatial Audio ミキシング | `elevatorAudio.js`, `verticalSliceScene.js`, `main.js` | カメラ座標とゾーン（機械室／かご内／かご上／昇降路／ピット／1F ロビー）に応じた距離減衰・壁遮音ローパス・`PannerNode` を実装。 | 
-| `[ ]` | **F-11** | PR-B1 | High | Audio | ノイズ系実機音響レイヤー追加 | `elevatorAudio.js` | 共有ホワイトノイズバッファで昇降路風切音（$v^2$ 連動）、DC 整流子ブラシ摩擦 hiss、69UA アーク放電スナップ、ドア敷居走行ランブルを生成。 | 
-| `[ ]` | **F-12** | PR-B1 | High | Audio | レール継ぎ目・セレクター・ドア・ブレーキ・ゴング強化 | `elevatorAudio.js` | 既存算出済み `railJointImpulse` を 5.0 m 継ぎ目通過音へ接続。6850BJ クリック、6970A 速度連動音・ダッシュポット・ナッジングブザー、2 段ブレーキ Pick/Drop、真鍮ゴング非整数倍音を追加。 | 
+| `[x]` | **F-10** | PR-B1 | Critical | Audio | カメラ位置・ゾーン別 Spatial Audio ミキシング | `elevatorAudio.js`, `verticalSliceScene.js`, `main.js` | カメラ座標とゾーン（機械室／かご内／かご上／昇降路／ピット／1F ロビー）に応じた距離減衰・壁遮音ローパス・`PannerNode` を実装。 | 
+| `[x]` | **F-11** | PR-B1 | High | Audio | ノイズ系実機音響レイヤー追加 | `elevatorAudio.js` | 共有ホワイトノイズバッファで昇降路風切音（$v^2$ 連動）、DC 整流子ブラシ摩擦 hiss、69UA アーク放電スナップ、ドア敷居走行ランブルを生成。 | 
+| `[x]` | **F-12** | PR-B1 | High | Audio | レール継ぎ目・セレクター・ドア・ブレーキ・ゴング強化 | `elevatorAudio.js` | 既存算出済み `railJointImpulse` を 5.0 m 継ぎ目通過音へ接続。6850BJ クリック、6970A 速度連動音・ダッシュポット・ナッジングブザー、2 段ブレーキ Pick/Drop、真鍮ゴング非整数倍音を追加。 | 
 
 ### Phase C：駆動・制御・ドアの高度な実機物理
 
 | 状態 | ID | PR | 重要度 | 領域 | 項目名 | 対象ファイル | 現在の簡略化と実物再現要件 | 
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
-| `[ ]` | **F-13** | PR-C1 | High | Sim | ロープ弾性伸びと Micro-Drive 自動再レベリング | `mechanics.js`, `selector6850.js`, `controller69UA.js` | 8×19 ロープ弾性伸び（$E \approx 55.8\text{–}75\text{ GPa}$）＋シャックルばね圧縮を導入し、ドア開中の荷重変動による段差→LU/LD 微速再レベリングを実装。 | 
-| `[ ]` | **F-14** | PR-C1 | High | Sim | 界磁スピードハンプ・実分流抵抗・熱ドリフト | `powerControl.js`, `wardLeonard.js` | 未使用の `genSeriesShuntResistance`（0.027 Ω）で並列分流を実計算。界磁インダクタンス（0.5–1.5 s）＋磁気飽和によるスピードハンプ、銅抵抗 $+0.393\%/^\circ\text{C}$ の熱ドリフトを追加。 | 
-| `[ ]` | **F-15** | PR-C1 | High | Sim | 発電機界磁 S 字ダンピングと残留磁気正帰還 | `wardLeonard.js` | 2 次遅れダンピング界磁モデルで段切りショックを抑制。残留磁束と直巻正帰還を直接計算させ、スーサイド断線時の循環電流暴走（pull through the brake）の物理基盤を構築。 | 
-| `[ ]` | **F-16** | PR-C1 | High | Sim | ブレーキスイッチ（BS）・ソフトストップ・MG Kloss 式・離散減速 | `mechanics.js`, `wardLeonard.js`, `controller69UA.js`, `selector6850.js` | `brakeFullyOpenSwitch` による励磁インターロック、着床前ソフトストップ抵抗段、MG セットの Kloss 式トルク曲線（Y 結線 33% トルク＋突入電流）、6850BJ カムによる離散ステップ減速とギアバックラッシュを導入。 | 
-| `[ ]` | **F-17** | PR-C2 | Critical | Sim | Euler-Eytelwein トラクション比とロープスリップ | `machine72.js`, `mechanics.js` | ダブルラップ U 溝の $\mu, \theta$（約 360°）を定義し、動的張力比 $T_1/T_2 > e^{\mu\theta}$ でシーブ角速度とかご速度を分離するスリップ物理と警告を実装。 | 
-| `[ ]` | **F-18** | PR-C2 | High | Sim | 6970A トルク・慣性モデルと ASME 運動エネルギー制限 | `carLanding.js`, `door6970.js`, `telemetryHud.js` | 固定時間進行をモーター電圧・抵抗段・有効質量（ロビー階扉重量差含む）の慣性モデルへ置換し、コードゾーン平均/ピーク運動エネルギー（上限 7.37 / 17 ft-lbf）を算出・HUD 表示。 | 
-| `[ ]` | **F-19** | PR-C2 | High | Sim | 6970A ナッジングモード・逆転遷移修正・近接検知 | `door6970.js`, `elevatorSim.js` | 長時間遮蔽時のナッジング（ブザー＋再開放無効＋≤ 2.5 ft-lbf 低速閉扉）、`UNLOCKING` 中の `requestClose()` バグ修正、非接触 Electronic Detector を追加。 | 
-| `[ ]` | **F-20** | PR-C2 | Medium | Sim / 3D | 6940A/Spirator 独立自閉力学と 2040/TD74 COP 統一 | `door6970.js`, `landingFixtures.js`, `carSlingAndCab.js` | 各階乗場戸に独立した開度・ラッチ・Spirator ばね復元トルクを持たせ、クラッチ離脱時の自閉・再施錠を再現。2040/TD74 の 60 Hz 脈流シマーと点弧モデルを COP・乗場双方へ統一。 | 
+| `[x]` | **F-13** | PR-C1 | High | Sim | ロープ弾性伸びと Micro-Drive 自動再レベリング | `mechanics.js`, `selector6850.js`, `controller69UA.js` | 8×19 ロープ弾性伸び（$E \approx 55.8\text{–}75\text{ GPa}$）＋シャックルばね圧縮を導入し、ドア開中の荷重変動による段差→LU/LD 微速再レベリングを実装。 | 
+| `[x]` | **F-14** | PR-C1 | High | Sim | 界磁スピードハンプ・実分流抵抗・熱ドリフト | `powerControl.js`, `wardLeonard.js` | 未使用の `genSeriesShuntResistance`（0.027 Ω）で並列分流を実計算。界磁インダクタンス（0.5–1.5 s）＋磁気飽和によるスピードハンプ、銅抵抗 $+0.393\%/^\circ\text{C}$ の熱ドリフトを追加。 | 
+| `[x]` | **F-15** | PR-C1 | High | Sim | 発電機界磁 S 字ダンピングと残留磁気正帰還 | `wardLeonard.js` | 2 次遅れダンピング界磁モデルで段切りショックを抑制。残留磁束と直巻正帰還を直接計算させ、スーサイド断線時の循環電流暴走（pull through the brake）の物理基盤を構築。 | 
+| `[x]` | **F-16** | PR-C1 | High | Sim | ブレーキスイッチ（BS）・ソフトストップ・MG Kloss 式・離散減速 | `mechanics.js`, `wardLeonard.js`, `controller69UA.js`, `selector6850.js` | `brakeFullyOpenSwitch` による励磁インターロック、着床前ソフトストップ抵抗段、MG セットの Kloss 式トルク曲線（Y 結線 33% トルク＋突入電流）、6850BJ カムによる離散ステップ減速とギアバックラッシュを導入。 | 
+| `[x]` | **F-17** | PR-C2 | Critical | Sim | Euler-Eytelwein トラクション比とロープスリップ | `machine72.js`, `mechanics.js` | ダブルラップ U 溝の $\mu, \theta$（約 360°）を定義し、動的張力比 $T_1/T_2 > e^{\mu\theta}$ でシーブ角速度とかご速度を分離するスリップ物理と警告を実装。 | 
+| `[x]` | **F-18** | PR-C2 | High | Sim | 6970A トルク・慣性モデルと ASME 運動エネルギー制限 | `carLanding.js`, `door6970.js`, `telemetryHud.js` | 固定時間進行をモーター電圧・抵抗段・有効質量（ロビー階扉重量差含む）の慣性モデルへ置換し、コードゾーン平均/ピーク運動エネルギー（上限 7.37 / 17 ft-lbf）を算出・HUD 表示。 | 
+| `[x]` | **F-19** | PR-C2 | High | Sim | 6970A ナッジングモード・逆転遷移修正・近接検知 | `door6970.js`, `elevatorSim.js` | 長時間遮蔽時のナッジング（ブザー＋再開放無効＋≤ 2.5 ft-lbf 低速閉扉）、`UNLOCKING` 中の `requestClose()` バグ修正、非接触 Electronic Detector を追加。 | 
+| `[x]` | **F-20** | PR-C2 | Medium | Sim / 3D | 6940A/Spirator 独立自閉力学と 2040/TD74 COP 統一 | `door6970.js`, `landingFixtures.js`, `carSlingAndCab.js` | 各階乗場戸に独立した開度・ラッチ・Spirator ばね復元トルクを持たせ、クラッチ離脱時の自閉・再施錠を再現。2040/TD74 の 60 Hz 脈流シマーと点弧モデルを COP・乗場双方へ統一。 | 
 
 ### Phase D：3D 機構・意匠・ライティングの L3 高精細化
 
 | 状態 | ID | PR | 重要度 | 領域 | 項目名 | 対象ファイル | 現在の簡略化と実物再現要件 | 
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
-| `[ ]` | **F-21** | PR-D1 | High | 3D | 機械室 L3 機構ディテール拡充 | `otis72Machine.js`, `materials.js`, `controller69UA.js`, `selector6850BJ.js`, `governorTypeF.js`, `machineRoom/index.js` | #72 の半円 **U 溝シーブ**修正・手動ブレーキ解放レバー・BS・タコジェネレーター・ガラス油面計、69UA 背面（銅ブスバー・碍子・配線ハーネス・端子台・ヒューズ・整流器）、6850BJ（下部スプロケット・駆動チェーン・マスターフロア赤印・TS 箱）、Type F（床スリーブ・手動リセット・鉛封印）、主幹断路器・床ケーブルトラフを追加。 | 
-| `[ ]` | **F-22** | PR-D1 | High | 3D | 昇降路・ピット L3 機構ディテール拡充 | `roping2to1.js`, `guideRails.js`, `pitEquipment.js`, `hoistwayShaft.js`, `counterweight.js`, `carSlingAndCab.js` | 2:1 ロープガード＆円弧巻付、デッドエンド螺旋ばね＆ウェッジソケット、5 m フィッシュプレート＆クリップ＆デバイダビーム（`InstancedMesh`）、FGC リフトロッド・レリーシングキャリア・SOS 箱、6261C 鋳造ロッカーアーム、CWT ガード柵、下部ピットストップスイッチ、ケージ灯、サンプポンプ、カテナリ式テールコード、縦貫ワイヤウェイ＆切替式ファシアを追加。 | 
+| `[x]` | **F-21** | PR-D1 | High | 3D | 機械室 L3 機構ディテール拡充 | `otis72Machine.js`, `materials.js`, `controller69UA.js`, `selector6850BJ.js`, `governorTypeF.js`, `machineRoom/index.js` | #72 の半円 **U 溝シーブ**修正・手動ブレーキ解放レバー・BS・タコジェネレーター・ガラス油面計、69UA 背面（銅ブスバー・碍子・配線ハーネス・端子台・ヒューズ・整流器）、6850BJ（下部スプロケット・駆動チェーン・マスターフロア赤印・TS 箱）、Type F（床スリーブ・手動リセット・鉛封印）、主幹断路器・床ケーブルトラフを追加。 | 
+| `[x]` | **F-22** | PR-D1 | High | 3D | 昇降路・ピット L3 機構ディテール拡充 | `roping2to1.js`, `guideRails.js`, `pitEquipment.js`, `hoistwayShaft.js`, `counterweight.js`, `carSlingAndCab.js` | 2:1 ロープガード＆円弧巻付、デッドエンド螺旋ばね＆ウェッジソケット、5 m フィッシュプレート＆クリップ＆デバイダビーム（`InstancedMesh`）、FGC リフトロッド・レリーシングキャリア・SOS 箱、6261C 鋳造ロッカーアーム、CWT ガード柵、下部ピットストップスイッチ、ケージ灯、サンプポンプ、カテナリ式テールコード、縦貫ワイヤウェイ＆切替式ファシアを追加。 | 
 | `[ ]` | **F-23** | PR-D2 | High | 3D | かご安全装備（トゥガード・非常口・安全柵）と内装 | `carSlingAndCab.js` | 高さ 1,220 mm トゥガード（エプロン）、クロスヘッドデータプレート、上部非常脱出口ハッチ、かご上安全柵・作業灯・GFCI、内装ディテール（キックプレート・壁パネル目地・拡散天井格子・換気扇・床タイル・積載銘板・検査証額縁）を追加。 | 
 | `[ ]` | **F-24** | PR-D2 | High | 3D | 6970A 伝達機構と乗場敷居・ハンガー・非常解錠穴 | `door6970A.js`, `landingFixtures.js` | 6970A の V ベルト・左扉同期リンク・カムスイッチ箱・GS 筐体、乗場の溝付き敷居・6178A フラットトラック・3-1/4 in ローラー・アップスラスト・ボトムギブ・三方枠・ゴムアストラル・非常解錠キーホールを追加。 | 
 | `[ ]` | **F-25** | PR-D2 | High | 3D | COP・1F 消防盤・照明コントラスト・PBR 質感 | `carSlingAndCab.js`, `landingFixtures.js`, `verticalSliceScene.js`, `materials.js` | COP に開/閉・赤 E-Stop・Alarm・電話・キースイッチ群・階数刻印、1F 乗場に Fire Recall Phase I スイッチ＆表示灯、2F–10F HPI を追加。かご内暖色照明・機械室照明・プロシージャル `bumpMap`/`roughnessMap`・画質設定連動シャドウを導入。 | 

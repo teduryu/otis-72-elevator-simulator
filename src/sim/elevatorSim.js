@@ -86,6 +86,24 @@ export class ElevatorSimulation {
     this.suicideCircuitOpen = Boolean(open);
   }
 
+  // --- PR-C2 (F-17 / F-19 / F-20): Traction Slip & Door Controls ---
+
+  setTractionOilContamination(active) {
+    this.mechanics.setOilContamination(active);
+  }
+
+  setElectronicDetectorObstructed(active) {
+    this.door.setElectronicDetectorObstructed(active);
+  }
+
+  triggerDoorNudging() {
+    this.door.triggerNudging();
+  }
+
+  setLandingDoorManualOpen(floor, openRatio = 0.5, heldOpen = false) {
+    this.door.setLandingDoorManualOpen(floor, openRatio, heldOpen);
+  }
+
   requestDoorOpen() {
     if (this.safety.testMode === 'NORMAL' && this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.05) {
       this.door.requestOpen();

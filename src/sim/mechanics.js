@@ -68,6 +68,20 @@ export class TractionMechanics {
     this.flyballAngleRad = 0.08;
     this.ropeTravelM = 0;
 
+    // F-17: Euler-Eytelwein double-wrap U-groove traction & rope slip
+    this.grooveMuNominal = MACHINE_72_SPEC.grooveFrictionCoeff.value;
+    this.grooveMu = this.grooveMuNominal;
+    this.wrapAngleRad = MACHINE_72_SPEC.doubleWrapArcAngleRad.value;
+    this.oilContaminated = false;
+    this.tensionCarSideN = (this.emptyCarMass * G_STD) / 2;
+    this.tensionCwtSideN = (this.counterweightMass * G_STD) / 2;
+    this.tractionRatio = Math.max(this.tensionCarSideN, this.tensionCwtSideN) / Math.max(1, Math.min(this.tensionCarSideN, this.tensionCwtSideN));
+    this.tractionLimit = Math.exp(this.grooveMu * this.wrapAngleRad);
+    this.tractionSlipActive = false;
+    this.ropeSlipVelMps = 0;
+    this.ropeSlipDisplacementM = 0;
+    this.driveSheaveOmegaRadS = 0;
+
     // Stage 2 Hoistway/Car subtle mechanical responses
     this.railJointImpulse = 0; // 6261C spring-arm deflection on 5.0 m ISO rail joints
     this.compSheaveFloatM = 0; // Pit compensating sheave vertical float on acceleration
@@ -90,6 +104,12 @@ export class TractionMechanics {
       shackleDeflectionM,
       totalDeflectionM: ropeStretchM + shackleDeflectionM,
     };
+  }
+
+  setOilContamination(active) {
+    this.oilContaminated = Boolean(active);
+    this.grooveMu = this.oilContaminated ? this.grooveMuNominal * 0.25 : this.grooveMuNominal;
+    this.tractionLimit = Math.exp(this.grooveMu * this.wrapAngleRad);
   }
 
   setPassengerLoad(kg) {
@@ -248,8 +268,29 @@ export class TractionMechanics {
     const targetFloat = Math.max(-0.035, Math.min(0.035, -this.carA * 0.022));
     this.compSheaveFloatM += (targetFloat - this.compSheaveFloatM) * Math.min(1, dt * 6.5);
 
+    // F-17: Dynamic Euler-Eytelwein tension ratio T1/T2 vs e^(mu*theta) (2:1 roping)
+    this.tensionCarSideN = Math.max(1, (totalCarMass * (G_STD + this.carA)) / this.ropingRatio);
+    this.tensionCwtSideN = Math.max(1, (this.counterweightMass * (G_STD - this.carA)) / this.ropingRatio);
+    const tHigh = Math.max(this.tensionCarSideN, this.tensionCwtSideN);
+    const tLow = Math.min(this.tensionCarSideN, this.tensionCwtSideN);
+    this.tractionRatio = tHigh / tLow;
+    this.tractionLimit = Math.exp(this.grooveMu * this.wrapAngleRad);
+
     const dCar = this.carV * dt;
-    const dRope = dCar * this.ropingRatio;
+    let dRope = dCar * this.ropingRatio;
+    if (this.tractionRatio > this.tractionLimit && Math.abs(this.carV) > 0.02) {
+      this.tractionSlipActive = true;
+      const excessRatio = this.tractionRatio - this.tractionLimit;
+      const slipDir = this.tensionCwtSideN > this.tensionCarSideN ? -1 : 1;
+      const targetSlipV = slipDir * Math.min(0.65, excessRatio * 0.45);
+      this.ropeSlipVelMps += (targetSlipV - this.ropeSlipVelMps) * Math.min(1, dt * 8.0);
+      this.ropeSlipDisplacementM += this.ropeSlipVelMps * dt;
+      dRope += this.ropeSlipVelMps * dt;
+    } else {
+      this.tractionSlipActive = false;
+      this.ropeSlipVelMps += (0 - this.ropeSlipVelMps) * Math.min(1, dt * 12.0);
+    }
+    this.driveSheaveOmegaRadS = (dRope / Math.max(1e-6, dt)) / this.rDrive;
     this.ropeTravelM += dRope;
     this.driveSheaveAngleRad += dRope / this.rDrive;
     this.secondarySheaveAngleRad += dRope / this.rSec;
@@ -313,6 +354,13 @@ export class TractionMechanics {
       govJawClamped: this.govJawClamped,
       flyballAngleRad: this.flyballAngleRad,
       ropeTravelM: this.ropeTravelM,
+      tensionCarSideN: this.tensionCarSideN,
+      tensionCwtSideN: this.tensionCwtSideN,
+      tractionRatio: this.tractionRatio,
+      tractionLimit: this.tractionLimit,
+      tractionSlipActive: this.tractionSlipActive,
+      ropeSlipVelMps: this.ropeSlipVelMps,
+      ropeSlipDisplacementM: this.ropeSlipDisplacementM,
       railJointImpulse: this.railJointImpulse,
       compSheaveFloatM: this.compSheaveFloatM,
       padCompressionM: this.padCompressionM,

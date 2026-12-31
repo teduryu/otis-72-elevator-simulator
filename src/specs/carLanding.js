@@ -32,6 +32,13 @@ export const CAR_LANDING_SPEC = Object.freeze({
     crankSweepAngleDeg: spec(170, 'deg', 'estimated', 'Harmonic crank-rocker sweep angle between open/close hydraulic check stops'),
     openCycleDurationEst: spec(2.2, 's', 'estimated', 'Typical 1960s Otis 6970A center-opening 42 in open cycle'),
     closeCycleDurationEst: spec(3.0, 's', 'estimated', 'Typical 1960s Otis 6970A center-opening 42 in close cycle'),
+    panelEffectiveMassKg: spec(45.0, 'kg', 'estimated', 'Effective mass of coupled center-opening cab + hoistway door panels (upper floors)'),
+    lobbyPanelExtraMassKg: spec(12.0, 'kg', 'estimated', 'Extra mass of heavier 1F lobby bronze/architectural landing doors'),
+    asmeMaxAvgKineticEnergyFtLbf: spec(7.37, 'ft-lbf', 'verified', 'ASME A17.1 2.13.4.2.1 max average closing kinetic energy (10 J ~ 7.37 ft-lbf)'),
+    asmeMaxPeakKineticEnergyFtLbf: spec(17.0, 'ft-lbf', 'verified', 'ASME A17.1 max peak closing kinetic energy limit (17 ft-lbf)'),
+    asmeNudgingMaxKeFtLbf: spec(2.5, 'ft-lbf', 'verified', 'ASME A17.1 nudging mode max closing kinetic energy (2.5 ft-lbf)'),
+    nudgingTriggerDelayS: spec(15.0, 's', 'estimated', 'Continuous obstruction duration before 6970A nudging mode activates'),
+    spiratorCloseSpeedPerSec: spec(0.55, 'ratio/s', 'estimated', 'Independent 6 in Spirator reel self-closing return rate when uncoupled from car'),
   }),
 
   hoistwayDoors: Object.freeze({

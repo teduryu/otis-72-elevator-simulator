@@ -45,6 +45,39 @@ export class DoorOperator6970A {
     this.motorShaftAngleRad = 0; // 6970A DC motor pulley rotation
     this.dashpotStrokeRatio = 0; // 0 = neutral, 1 = end-of-stroke hydraulic cushioning active
     this.safetyEdgeTimer = 0; // >0 briefly after safety edge reversal
+
+    // F-18: Door panel inertia, motor voltage & ASME A17.1 kinetic energy tracking
+    this.panelEffectiveMassBaseKg = d.panelEffectiveMassKg.value;
+    this.lobbyPanelExtraMassKg = d.lobbyPanelExtraMassKg.value;
+    this.asmeMaxAvgKeFtLbf = d.asmeMaxAvgKineticEnergyFtLbf.value;
+    this.asmeMaxPeakKeFtLbf = d.asmeMaxPeakKineticEnergyFtLbf.value;
+    this.asmeNudgingMaxKeFtLbf = d.asmeNudgingMaxKeFtLbf.value;
+    this.nudgingTriggerDelayS = d.nudgingTriggerDelayS.value;
+    this.spiratorCloseRate = d.spiratorCloseSpeedPerSec.value;
+    this.doorSpeedMps = 0;
+    this.doorMotorVoltageV = 0;
+    this.effectiveMassKg = this.panelEffectiveMassBaseKg;
+    this.kineticEnergyJ = 0;
+    this.kineticEnergyFtLbf = 0;
+    this.avgKineticEnergyFtLbf = 0;
+    this.peakKineticEnergyFtLbf = 0;
+    this._keSamples = [];
+    this.asmeKeCompliant = true;
+
+    // F-19: Electronic Detector (non-contact) & Nudging mode
+    this.electronicDetectorObstructed = false;
+    this.obstructionTimer = 0;
+    this.nudging = false;
+
+    // F-20: Independent per-floor 6940A / Spirator landing door states
+    this.landingDoors = Array.from({ length: this.floors }, () => ({
+      openRatio: 0,
+      panelOffsetM: 0,
+      latchLiftRatio: 0,
+      spiratorTorqueNm: 0,
+      coupledToCar: false,
+      manualHeldOpen: false,
+    }));
   }
 
   _recomputeSafetyContacts() {
@@ -102,6 +135,22 @@ export class DoorOperator6970A {
     this.lockHookLiftRatio = 0;
     this.gateSwitchClosed = true;
     this.landingLocks.fill(true);
+    this.electronicDetectorObstructed = false;
+    this.obstructionTimer = 0;
+    this.nudging = false;
+    this.doorSpeedMps = 0;
+    this.doorMotorVoltageV = 0;
+    this.kineticEnergyJ = 0;
+    this.kineticEnergyFtLbf = 0;
+    this._keSamples = [];
+    for (const ld of this.landingDoors) {
+      ld.openRatio = 0;
+      ld.panelOffsetM = 0;
+      ld.latchLiftRatio = 0;
+      ld.spiratorTorqueNm = 0;
+      ld.coupledToCar = false;
+      ld.manualHeldOpen = false;
+    }
     this._recomputeSafetyContacts();
   }
 
@@ -117,19 +166,63 @@ export class DoorOperator6970A {
   }
 
   requestClose() {
-    if (this.state === 'OPEN' || this.state === 'OPENING' || this.state === 'UNLOCKING') {
+    // F-19 fix: if still UNLOCKING (panels haven't slid), reverse cleanly to LOCKING instead of CLOSING
+    if (this.state === 'UNLOCKING') {
+      this.state = 'LOCKING';
+      this.phaseTimer = Math.max(0, this.unlockDuration - this.phaseTimer);
+    } else if (this.state === 'OPEN' || this.state === 'OPENING') {
       this.state = 'CLOSING';
     }
   }
 
+  setElectronicDetectorObstructed(active) {
+    this.electronicDetectorObstructed = Boolean(active);
+    if (!this.electronicDetectorObstructed && this.state === 'CLOSED') {
+      this.obstructionTimer = 0;
+      this.nudging = false;
+    }
+  }
+
+  triggerNudging() {
+    this.nudging = true;
+    this.obstructionTimer = this.nudgingTriggerDelayS;
+    if (this.state === 'OPEN' || this.state === 'OPENING') {
+      this.state = 'CLOSING';
+      this.phaseTimer = 0;
+    }
+  }
+
+  setLandingDoorManualOpen(floor, openRatio = 0.5, heldOpen = false) {
+    if (floor < 1 || floor > this.floors) return;
+    const ld = this.landingDoors[floor - 1];
+    ld.openRatio = Math.max(0, Math.min(1, openRatio));
+    ld.panelOffsetM = ld.openRatio * this.maxPanelTravel;
+    ld.latchLiftRatio = ld.openRatio > 0.01 ? 1 : 0;
+    ld.manualHeldOpen = Boolean(heldOpen);
+    if (ld.openRatio > 0.01) {
+      this.forcedUnlockedFloors.add(floor);
+      this.landingLocks[floor - 1] = false;
+    } else if (!heldOpen) {
+      this.forcedUnlockedFloors.delete(floor);
+    }
+    this._recomputeSafetyContacts();
+  }
+
   /**
    * Simulate passenger or obstruction pressing the rubber safety edge astragal while closing.
-   * Immediately reverses doors to OPENING.
+   * Immediately reverses doors to OPENING unless nudging mode is active (F-19).
    */
   triggerSafetyEdge() {
+    if (this.nudging) {
+      return false;
+    }
     if (this.state === 'CLOSING') {
       this.state = 'OPENING';
       this.safetyEdgeTimer = 0.65;
+      this.obstructionTimer += 5.0;
+      if (this.obstructionTimer >= this.nudgingTriggerDelayS) {
+        this.nudging = true;
+      }
       return true;
     }
     return false;
@@ -164,6 +257,8 @@ export class DoorOperator6970A {
         this.vaneEngaged = false;
         this.vaneSpreadRatio = 0;
         this.lockHookLiftRatio = 0;
+        this.nudging = false;
+        this.obstructionTimer = 0;
         break;
 
       case 'UNLOCKING': {
@@ -194,7 +289,9 @@ export class DoorOperator6970A {
         this.vaneSpreadRatio = 1;
         this.lockHookLiftRatio = 1;
         this.landingLocks[activeIdx] = false;
-        this.progress = Math.min(1, this.progress + dt / this.openDuration);
+        this.effectiveMassKg = this.panelEffectiveMassBaseKg + (this.activeFloor === 1 ? this.lobbyPanelExtraMassKg : 0);
+        const openMassFactor = Math.sqrt(this.panelEffectiveMassBaseKg / this.effectiveMassKg);
+        this.progress = Math.min(1, this.progress + (dt / this.openDuration) * openMassFactor);
         this.gateSwitchClosed = !this.gateSwitchFaultOpen && this.progress <= 0.02;
         if (this.progress >= 1) {
           this.state = 'OPEN';
@@ -210,7 +307,16 @@ export class DoorOperator6970A {
         this.gateSwitchClosed = false;
         this.progress = 1;
         this.phaseTimer += dt;
-        if (this.phaseTimer >= this.dwellDuration) {
+        if (this.electronicDetectorObstructed) {
+          this.obstructionTimer += dt;
+          if (this.obstructionTimer >= this.nudgingTriggerDelayS) {
+            this.nudging = true;
+            this.state = 'CLOSING';
+            this.phaseTimer = 0;
+          } else {
+            this.phaseTimer = Math.min(this.phaseTimer, this.dwellDuration * 0.5);
+          }
+        } else if (this.phaseTimer >= this.dwellDuration) {
           this.state = 'CLOSING';
           this.phaseTimer = 0;
         }
@@ -221,7 +327,20 @@ export class DoorOperator6970A {
         this.vaneSpreadRatio = 1;
         this.lockHookLiftRatio = 1;
         this.landingLocks[activeIdx] = false;
-        this.progress = Math.max(0, this.progress - dt / this.closeDuration);
+        this.effectiveMassKg = this.panelEffectiveMassBaseKg + (this.activeFloor === 1 ? this.lobbyPanelExtraMassKg : 0);
+        if (this.electronicDetectorObstructed && !this.nudging) {
+          this.obstructionTimer += dt;
+          if (this.obstructionTimer >= this.nudgingTriggerDelayS) {
+            this.nudging = true;
+          } else {
+            this.state = 'OPENING';
+            this.phaseTimer = 0;
+            break;
+          }
+        }
+        const closeMassFactor = Math.sqrt(this.panelEffectiveMassBaseKg / this.effectiveMassKg);
+        const nudgeScale = this.nudging ? 0.42 : 1.0;
+        this.progress = Math.max(0, this.progress - (dt / this.closeDuration) * closeMassFactor * nudgeScale);
         this.gateSwitchClosed = !this.gateSwitchFaultOpen && this.progress <= 0.02;
         if (this.progress <= 0) {
           this.gateSwitchClosed = !this.gateSwitchFaultOpen;
@@ -268,6 +387,69 @@ export class DoorOperator6970A {
       targetDashpot = (0.22 - this.progress) / 0.22;
     }
     this.dashpotStrokeRatio += (targetDashpot - this.dashpotStrokeRatio) * Math.min(1, dt * 14.0);
+
+    // F-18: Door panel velocity, motor voltage & ASME A17.1 kinetic energy (J & ft-lbf)
+    const openRatioNow = this.getDoorOpenRatio();
+    const prevOpenRatio = 0.5 * (1 - Math.cos(Math.PI * prevProgress));
+    const panelTravelDeltaM = Math.abs(openRatioNow - prevOpenRatio) * this.maxPanelTravel;
+    this.doorSpeedMps = dt > 0 ? panelTravelDeltaM / dt : 0;
+    this.effectiveMassKg = this.panelEffectiveMassBaseKg + (this.activeFloor === 1 ? this.lobbyPanelExtraMassKg : 0);
+    // Motor voltage proportional to speed command (reduced in nudging mode)
+    this.doorMotorVoltageV =
+      this.state === 'OPENING'
+        ? 115
+        : this.state === 'CLOSING'
+          ? this.nudging ? 48 : 95
+          : 0;
+    this.kineticEnergyJ = 0.5 * this.effectiveMassKg * this.doorSpeedMps * this.doorSpeedMps;
+    this.kineticEnergyFtLbf = this.kineticEnergyJ * 0.737562;
+    if (this.state === 'CLOSING' && this.doorSpeedMps > 0.005) {
+      this._keSamples.push(this.kineticEnergyFtLbf);
+      if (this._keSamples.length > 240) this._keSamples.shift();
+      let sum = 0;
+      let peak = 0;
+      for (const v of this._keSamples) {
+        sum += v;
+        if (v > peak) peak = v;
+      }
+      this.avgKineticEnergyFtLbf = sum / this._keSamples.length;
+      this.peakKineticEnergyFtLbf = Math.max(this.peakKineticEnergyFtLbf, peak);
+    } else if (this.state === 'OPEN' || this.state === 'OPENING') {
+      this._keSamples = [];
+      this.peakKineticEnergyFtLbf = 0;
+      this.avgKineticEnergyFtLbf = 0;
+    }
+    this.asmeKeCompliant = this.nudging
+      ? this.kineticEnergyFtLbf <= this.asmeNudgingMaxKeFtLbf + 0.05
+      : this.avgKineticEnergyFtLbf <= this.asmeMaxAvgKeFtLbf && this.peakKineticEnergyFtLbf <= this.asmeMaxPeakKeFtLbf;
+
+    // F-20: Update independent per-floor 6940A / Spirator landing door dynamics
+    for (let f = 1; f <= this.floors; f += 1) {
+      const ld = this.landingDoors[f - 1];
+      const coupled = f === this.activeFloor && allowOpen && this.vaneEngaged;
+      ld.coupledToCar = coupled;
+      if (coupled) {
+        ld.openRatio = openRatioNow;
+        ld.panelOffsetM = openRatioNow * this.maxPanelTravel;
+        ld.latchLiftRatio = this.lockHookLiftRatio;
+        ld.manualHeldOpen = false;
+      } else if (!ld.manualHeldOpen && ld.openRatio > 0) {
+        // Spirator torsion spring pulls uncoupled landing door closed independently
+        ld.openRatio = Math.max(0, ld.openRatio - this.spiratorCloseRate * dt);
+        ld.panelOffsetM = ld.openRatio * this.maxPanelTravel;
+        if (ld.openRatio <= 0.002) {
+          ld.openRatio = 0;
+          ld.panelOffsetM = 0;
+          ld.latchLiftRatio = 0;
+          this.forcedUnlockedFloors.delete(f);
+          this.landingLocks[f - 1] = true;
+        } else {
+          ld.latchLiftRatio = 1;
+        }
+      }
+      ld.spiratorTorqueNm = 4.2 + ld.openRatio * 7.8;
+    }
+    this._recomputeSafetyContacts();
   }
 
   /**
@@ -295,6 +477,18 @@ export class DoorOperator6970A {
       motorShaftAngleRad: this.motorShaftAngleRad,
       dashpotStrokeRatio: this.dashpotStrokeRatio,
       safetyEdgeTriggered: this.safetyEdgeTimer > 0,
+      nudging: this.nudging,
+      obstructionTimer: this.obstructionTimer,
+      electronicDetectorObstructed: this.electronicDetectorObstructed,
+      doorSpeedMps: this.doorSpeedMps,
+      doorMotorVoltageV: this.doorMotorVoltageV,
+      effectiveMassKg: this.effectiveMassKg,
+      kineticEnergyJ: this.kineticEnergyJ,
+      kineticEnergyFtLbf: this.kineticEnergyFtLbf,
+      avgKineticEnergyFtLbf: this.avgKineticEnergyFtLbf,
+      peakKineticEnergyFtLbf: this.peakKineticEnergyFtLbf,
+      asmeKeCompliant: this.asmeKeCompliant,
+      landingDoors: this.landingDoors.map((ld) => ({ ...ld })),
     };
   }
 }

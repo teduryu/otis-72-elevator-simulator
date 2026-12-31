@@ -66,6 +66,11 @@ export const MACHINE_72_SPEC = Object.freeze({
   relevelTargetTolerance: spec(0.003, 'm', 'estimated', '6850BJ Micro-Drive automatic re-leveling stop tolerance (<= 3 mm)'),
   relevelSpeed: spec(0.06, 'm/s', 'estimated', 'Micro-Drive automatic re-leveling creep speed (~12 fpm)'),
 
+  // Euler-Eytelwein Double-Wrap U-Groove Traction (PR-C2 / F-17)
+  grooveFrictionCoeff: spec(0.11, 'ratio', 'estimated', 'Effective friction coeff mu for lubricated 8x19 steel rope in cast-iron U-groove (typical 0.09-0.14)'),
+  doubleWrapArcAngleRad: spec(2 * Math.PI, 'rad', 'derived', 'Total contact wrap angle theta (~360 deg = 2*pi rad) for double-wrap 30 in drive / 28 in secondary sheaves'),
+  tractionSafetyFactorLimit: spec(Math.exp(0.11 * 2 * Math.PI), 'ratio', 'derived', 'Euler-Eytelwein limit e^(mu*theta) (~2.00 for mu=0.11, theta=360 deg)'),
+
   // Cooling Blower
   blowerVoltage: spec(115, 'V', 'verified', 'Otis SPL 06-6912E p.16 (6091P7 / 6091P8 squirrel cage blower)', '115 V AC'),
 
