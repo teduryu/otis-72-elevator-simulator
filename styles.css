@@ -179,3 +179,14 @@ html, body, #viewport {
   border-color: var(--warn);
   color: #ffe8b3;
 }
+
+@media (max-width: 900px) {
+  .panel {
+    width: 215px;
+    padding: 9px;
+    font-size: 11px;
+  }
+  #hud-right {
+    width: 225px;
+  }
+}

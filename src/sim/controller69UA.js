@@ -136,6 +136,14 @@ export class Controller69UA {
 
     if (this.phase === 'STOPPED_DOOR') {
       this.setRelaysIdle(needMg);
+      // Pressing the current floor while doors are cycling re-opens/extends dwell without leaving a stale call
+      if (
+        selector.isLeveled &&
+        (this.carCalls.has(currentFloor) || this.hallUpCalls.has(currentFloor) || this.hallDownCalls.has(currentFloor))
+      ) {
+        this.clearCallsAt(currentFloor);
+        door.requestOpen();
+      }
       if (door.state === 'CLOSED' && door.interlockClosed) {
         this.phase = 'IDLE';
       }
@@ -156,28 +164,43 @@ export class Controller69UA {
         door.requestClose();
         return;
       }
-      // 6940A interlock verified closed -> lift brake & energize direction relay
       this.accelStepTimer = 0;
       this.phase = 'ACCEL';
     }
 
     // Active run phases: ACCEL / CRUISE / DECEL / LEVELING
     if (!door.interlockClosed) {
-      // Safety drop if interlock opens mid-run
       this.setRelaysIdle(true);
       this.phase = 'CLOSE_DOOR';
       return;
+    }
+
+    const brakeDecel = 1.05; // m/s^2 comfortable Otis UMV deceleration
+    const absV = Math.abs(carV);
+    const stoppingDist = (absV * absV) / (2 * brakeDecel) + 0.55;
+
+    // Collective-selective intermediate stop pickup during ACCEL/CRUISE if safe braking distance remains
+    if (this.phase === 'ACCEL' || this.phase === 'CRUISE') {
+      const candidates =
+        this.travelDir > 0
+          ? new Set([...this.carCalls, ...this.hallUpCalls])
+          : new Set([...this.carCalls, ...this.hallDownCalls]);
+      for (const f of candidates) {
+        const fy = selector.getFloorY(f);
+        const dToF = fy - carY;
+        const inDirection = this.travelDir > 0 ? dToF > stoppingDist : dToF < -stoppingDist;
+        const closerThanTarget =
+          this.travelDir > 0 ? f < this.targetFloor : f > this.targetFloor;
+        if (inDirection && closerThanTarget) {
+          this.targetFloor = f;
+        }
+      }
     }
 
     const targetY = selector.getFloorY(this.targetFloor);
     const distToTarget = targetY - carY;
     const absDist = Math.abs(distToTarget);
     const dirToTarget = distToTarget >= 0 ? 1 : -1;
-    const absV = Math.abs(carV);
-
-    // Allow intermediate stops in same direction if enough braking distance remains
-    const brakeDecel = 1.05; // m/s^2 comfortable Otis UMV deceleration
-    const stoppingDist = (absV * absV) / (2 * brakeDecel) + 0.55;
 
     this.relays.MG = true;
     this.relays.UP = dirToTarget > 0;
@@ -214,7 +237,6 @@ export class Controller69UA {
     }
 
     if (this.phase === 'DECEL') {
-      // Drop HS & step down proportional to sqrt(2 * a * dist)
       const desiredV = Math.min(this.ratedSpeed, Math.sqrt(Math.max(0, 2 * brakeDecel * absDist)));
       const ratio = Math.max(0.06, desiredV / this.ratedSpeed);
       this.targetVoltageRatio = ratio;
@@ -236,12 +258,10 @@ export class Controller69UA {
       this.relays.ACCEL_2 = false;
       this.relays.ACCEL_1 = true;
 
-      // Proportional leveling creep toward exact floor sill
       const creepV = Math.min(0.22, Math.max(0.03, absDist * 1.4));
       this.targetVoltageRatio = creepV / this.ratedSpeed;
 
       if (absDist <= 0.008 && absV <= 0.08) {
-        // Reached exact landing -> drop brake, close suicide contacts, cancel call, open doors
         this.setRelaysIdle(true);
         this.clearCallsAt(this.targetFloor);
         this.targetFloor = null;
