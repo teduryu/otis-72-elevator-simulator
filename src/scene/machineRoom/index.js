@@ -20,7 +20,6 @@ export function buildMachineRoomAssembly({ elev }) {
   const root = new THREE.Group();
   root.name = 'MachineRoomAssembly';
 
-  // --- Architectural Concrete Floor, Steel I-Beams & Safety-Yellow Rope Slot Curbs ---
   const w = BUILDING_SPEC.hoistwayWidthX.value + 3.0;
   const d = BUILDING_SPEC.hoistwayDepthZ.value + 2.8;
   const slabT = BUILDING_SPEC.machineRoomFloorThickness.value;
@@ -29,7 +28,6 @@ export function buildMachineRoomAssembly({ elev }) {
   floorSlab.position.set(0, mrY - slabT / 2, 0);
   root.add(floorSlab);
 
-  // Dark recessed floor-slot insert inside the rope cutout curb
   const slotVoid = new THREE.Mesh(
     new THREE.PlaneGeometry(0.48, 1.12),
     new THREE.MeshBasicMaterial({ color: 0x070a0e })
@@ -38,14 +36,12 @@ export function buildMachineRoomAssembly({ elev }) {
   slotVoid.position.set(-0.44, mrY + 0.004, -0.24);
   root.add(slotVoid);
 
-  // Twin steel structural I-beams supporting the 12,000 lb Otis #72 Machine
   for (const bz of [-0.72, 0.32]) {
     const beam = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.24, 0.14), mats.darkSteel);
     beam.position.set(-0.05, mrY - slabT - 0.12, bz);
     root.add(beam);
   }
 
-  // Safety-yellow hazard curb framing the hoistway rope cutout beneath the #72 drive sheave
   const curbY = mrY + 0.012;
   const curbParts = [
     [0.52, 0.024, 0.04, -0.44, -0.82],
@@ -59,7 +55,6 @@ export function buildMachineRoomAssembly({ elev }) {
     root.add(curb);
   }
 
-  // Overhead Industrial Enamel Pendant Lamps (2 warm work lights, physical candela scale)
   const ceilY = elev.machineRoomCeilingY;
   const lampGlow = new THREE.MeshBasicMaterial({ color: 0xfff3d6 });
   for (const [lx, lz] of [[-0.6, 0.3], [1.1, -0.2]]) {
@@ -80,7 +75,6 @@ export function buildMachineRoomAssembly({ elev }) {
     root.add(pt);
   }
 
-  // --- 5 High-Detail Otis Machine Room Equipment Assemblies ---
   const otis72 = buildOtis72Machine(mats, { mrY, secY });
   const mgSet = buildMgSet(mats, { mrY });
   const controller = buildController69UA(mats, { mrY });
@@ -91,6 +85,7 @@ export function buildMachineRoomAssembly({ elev }) {
 
   return {
     root,
+    mats,
     driveWorldPos: otis72.driveWorldPos,
     driveRadius: otis72.driveRadius,
     secWorldPos: otis72.secWorldPos,
