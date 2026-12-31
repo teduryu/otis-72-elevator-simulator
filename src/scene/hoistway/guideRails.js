@@ -141,7 +141,7 @@ export function buildGuideRails(mats, { elev }) {
     return { group, armPivot, boxMat };
   }
 
-  // Upper & Lower Terminal Final Limit Switches (L7S)
+  // F-01: Upper (car-top cam) & Lower (sill cam) Terminal Final Limit Switches (L7S) derived from SSOT
   const limitOffset = SAFETY_HOISTWAY_SPEC.limitsAndComp.finalLimitOffset.value;
   const lowerL7S = createLimitSwitch(elev.bottomFloorY - limitOffset, mats.redSafety, 'Lower_L7S_Limit');
   const upperL7S = createLimitSwitch(

@@ -3,11 +3,11 @@ import { G_STD, MPS_TO_FPM, IN_TO_M } from '../specs/units.js';
 
 /**
  * Headless Safety Device & Sandbox Test Model (500 fpm / 2.54 m/s class):
- * - Otis Type F Overspeed Governor (563 fpm electrical trip, 600 fpm mechanical jaw trip)
+ * - Otis Type F Overspeed Governor (563 fpm bidirectional electrical OS trip, 600 fpm downward mechanical jaw trip)
  * - Otis Type B Flexible Guide Clamp (30 Simplex FGC) — mechanical wedge clamp + sync shaft + rail friction sparks
  * - Otis 2220 Spring-Return Oil Buffer — 17 in stroke, <= 1.0 g avg retardation, 3 in switch
- * - Upper & Lower L7S Final Limit Switches + 1LS / 2LS Normal Terminal Slowdown Switches
- * - Pit Stop Switch (opens safety string across all operating modes)
+ * - Upper & Lower L7S Final Limit Switches (SSOT finalLimitOffset = 0.3 m) + 1LS / 2LS Normal Terminal Slowdown Switches
+ * - Pit Stop Switch, 6850BJ Slack Tape Switch (TS), Compensating Sheave Switch & Governor Tension Sheave Switch
  * - Top-of-Car Inspection Mode (INS) at ~75–100 fpm (< 150 fpm statutory limit)
  *
  * Strictly Three.js-independent.
@@ -30,9 +30,10 @@ export class SafetySystem {
     this.bottomFloorY = elev.bottomFloorY;
     this.topFloorY = elev.topFloorY;
 
-    // L7S final limit trip thresholds (just beyond normal terminal floors)
-    this.lowerFinalLimitY = elev.bottomFloorY - 0.14;
-    this.upperFinalLimitY = elev.topFloorY + 0.14;
+    // F-01: SSOT L7S final limit trip thresholds derived directly from SAFETY_HOISTWAY_SPEC (0.3 m / 12 in)
+    this.finalLimitOffsetM = SAFETY_HOISTWAY_SPEC.limitsAndComp.finalLimitOffset.value;
+    this.lowerFinalLimitY = elev.bottomFloorY - this.finalLimitOffsetM;
+    this.upperFinalLimitY = elev.topFloorY + this.finalLimitOffsetM;
 
     this.reset();
   }
@@ -42,8 +43,14 @@ export class SafetySystem {
     this.insCmdDir = 0; // +1 UP, -1 DOWN, 0 STOP
     this.pitStopOpen = false;
 
+    // F-05: Pit compensating sheave, governor tension sheave, and 6850BJ slack tape switches
+    this.compSheaveSwitchOpen = false;
+    this.govTensionSwitchOpen = false;
+    this.slackTapeSwitchOpen = false;
+
     // Type F Governor & Type B FGC state
     this.govElectricalTripped = false;
+    this.govOverspeedDir = 0; // +1 UP overspeed, -1 DOWN overspeed, 0 none
     this.govMechanicalTripped = false;
     this.fgcEngaged = false;
     this.fgcTripY = null;
@@ -72,16 +79,21 @@ export class SafetySystem {
 
   /**
    * Evaluate governor trip, Type B FGC clamping force, L7S limits, pit stop switch,
-   * and Otis 2220 oil buffer dynamics. Returns retarding forces to apply in TractionMechanics.
+   * tension/slack switches, and Otis 2220 oil buffer dynamics. Returns retarding forces for TractionMechanics.
    */
-  step(dt, { carY, carV, carA, totalCarMass }) {
+  step(dt, { carY, carV, carA, totalCarMass, slackTapeSwitchOpen = false }) {
     const downSpeed = -carV; // positive when descending
+    const absSpeed = Math.abs(carV); // bidirectional speed for electrical OS switch
+    this.slackTapeSwitchOpen = Boolean(slackTapeSwitchOpen);
 
     // 1. Otis Type F Governor Overspeed Detection (active in NORMAL and OVERSPEED_TEST)
     if (this.testMode !== 'BUFFER_TEST') {
-      if (!this.govElectricalTripped && downSpeed >= this.elecTripSpeedMps) {
+      // F-04: Electrical OS switch trips on overspeed in EITHER direction (upward empty-car or downward)
+      if (!this.govElectricalTripped && absSpeed >= this.elecTripSpeedMps) {
         this.govElectricalTripped = true;
+        this.govOverspeedDir = carV >= 0 ? 1 : -1;
       }
+      // Mechanical rope-grip jaws & Type B FGC engage on downward overspeed
       if (!this.govMechanicalTripped && downSpeed >= this.mechTripSpeedMps) {
         this.govMechanicalTripped = true;
         this.fgcEngaged = true;
@@ -110,7 +122,7 @@ export class SafetySystem {
       this.fgcSparkIntensity = 0;
     }
 
-    // 3. L7S Final Limit Switches & 1LS / 2LS Normal Terminal Slowdown Switches
+    // 3. L7S Final Limit Switches (SSOT) & 1LS / 2LS Normal Terminal Slowdown Switches
     this.lowerFinalLimitTripped = carY <= this.lowerFinalLimitY;
     this.upperFinalLimitTripped = carY >= this.upperFinalLimitY;
     this.normalLimit1LS = carY <= this.bottomFloorY + 1.25;
@@ -144,13 +156,7 @@ export class SafetySystem {
       }
     }
 
-    const safetyStringOpen =
-      this.pitStopOpen ||
-      this.govElectricalTripped ||
-      this.fgcEngaged ||
-      this.bufferSwitchTripped ||
-      this.lowerFinalLimitTripped ||
-      this.upperFinalLimitTripped;
+    const safetyStringOpen = this._isSafetyStringOpen();
 
     return {
       fgcForceUpN,
@@ -159,20 +165,32 @@ export class SafetySystem {
     };
   }
 
-  getState() {
-    const safetyStringOpen =
+  _isSafetyStringOpen() {
+    return (
       this.pitStopOpen ||
+      this.compSheaveSwitchOpen ||
+      this.govTensionSwitchOpen ||
+      this.slackTapeSwitchOpen ||
       this.govElectricalTripped ||
       this.fgcEngaged ||
       this.bufferSwitchTripped ||
       this.lowerFinalLimitTripped ||
-      this.upperFinalLimitTripped;
+      this.upperFinalLimitTripped
+    );
+  }
+
+  getState() {
+    const safetyStringOpen = this._isSafetyStringOpen();
 
     return {
       testMode: this.testMode,
       insCmdDir: this.insCmdDir,
       pitStopOpen: this.pitStopOpen,
+      compSheaveSwitchOpen: this.compSheaveSwitchOpen,
+      govTensionSwitchOpen: this.govTensionSwitchOpen,
+      slackTapeSwitchOpen: this.slackTapeSwitchOpen,
       govElectricalTripped: this.govElectricalTripped,
+      govOverspeedDir: this.govOverspeedDir,
       govMechanicalTripped: this.govMechanicalTripped,
       fgcEngaged: this.fgcEngaged,
       fgcClampProgress: this.fgcClampProgress,
@@ -180,6 +198,9 @@ export class SafetySystem {
       fgcSparkIntensity: this.fgcSparkIntensity,
       fgcStopDistanceM: this.fgcStopDistanceM,
       fgcStopDistanceIn: this.fgcStopDistanceM / IN_TO_M,
+      finalLimitOffsetM: this.finalLimitOffsetM,
+      lowerFinalLimitY: this.lowerFinalLimitY,
+      upperFinalLimitY: this.upperFinalLimitY,
       lowerFinalLimitTripped: this.lowerFinalLimitTripped,
       upperFinalLimitTripped: this.upperFinalLimitTripped,
       normalLimit1LS: this.normalLimit1LS,
