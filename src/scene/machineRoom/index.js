@@ -81,7 +81,54 @@ export function buildMachineRoomAssembly({ elev }) {
   const selector = buildSelector6850BJ(mats, { mrY });
   const governor = buildGovernorTypeF(mats, { mrY });
 
-  root.add(otis72.root, mgSet.root, controller.root, selector.root, governor.root);
+  // --- F-21: Wall-Mounted Main Disconnect Switch Box & Floor Steel Cable Troughs ---
+  const disconnectGroup = new THREE.Group();
+  disconnectGroup.name = 'MainDisconnectSwitchBox';
+  disconnectGroup.position.set(w / 2 - 0.14, mrY + 1.48, 1.38);
+  const discCabinet = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.56, 0.34), mats.galvanizedSteel);
+  disconnectGroup.add(discCabinet);
+  const discHandle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.03), mats.redSafety);
+  discHandle.position.set(-0.08, 0.06, 0.19);
+  discHandle.rotation.z = 0.25;
+  disconnectGroup.add(discHandle);
+  const discConduit = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.2, 10), mats.darkSteel);
+  discConduit.position.set(0, -0.88, 0);
+  disconnectGroup.add(discConduit);
+  const discWarning = new THREE.Mesh(new THREE.BoxGeometry(0.01, 0.09, 0.22), mats.hazardStripe);
+  discWarning.position.set(-0.115, 0.14, 0);
+  disconnectGroup.add(discWarning);
+
+  const troughGroup = new THREE.Group();
+  troughGroup.name = 'FloorCableTroughs';
+  // Main feeder trough: 69UA (1.78, 0.52) -> #72 Machine (0.36, -0.2)
+  const t1 = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.06, 0.22), mats.galvanizedSteel);
+  t1.position.set(1.06, mrY + 0.03, 0.52);
+  troughGroup.add(t1);
+  // Branch into #72 motor stator
+  const t2 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.06, 0.72), mats.galvanizedSteel);
+  t2.position.set(0.36, mrY + 0.03, 0.22);
+  troughGroup.add(t2);
+  // Cross-room trough to MG Set (-1.72, 0.85)
+  const t3 = new THREE.Mesh(new THREE.BoxGeometry(3.46, 0.055, 0.22), mats.galvanizedSteel);
+  t3.position.set(0.05, mrY + 0.0275, 0.85);
+  troughGroup.add(t3);
+  // Instanced cover seam bolts along cross-room trough
+  const seamBoltGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.012, 6);
+  const seamBolts = new THREE.InstancedMesh(seamBoltGeo, mats.machinedSteel, 12);
+  seamBolts.name = 'CableTroughBolts_Instanced';
+  const tDummy = new THREE.Object3D();
+  for (let i = 0; i < 6; i += 1) {
+    const bx = -1.35 + i * 0.56;
+    for (let j = 0; j < 2; j += 1) {
+      tDummy.position.set(bx, mrY + 0.061, 0.85 + (j === 0 ? -0.08 : 0.08));
+      tDummy.updateMatrix();
+      seamBolts.setMatrixAt(i * 2 + j, tDummy.matrix);
+    }
+  }
+  seamBolts.instanceMatrix.needsUpdate = true;
+  troughGroup.add(seamBolts);
+
+  root.add(otis72.root, mgSet.root, controller.root, selector.root, governor.root, disconnectGroup, troughGroup);
 
   return {
     root,

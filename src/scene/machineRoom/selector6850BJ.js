@@ -178,6 +178,57 @@ export function buildSelector6850BJ(mats, { mrY }) {
   steelTape.position.set(-0.27, fH / 2 - 0.08, -0.22);
   root.add(steelTape);
 
+  // --- F-21: Lower Sprocket, Drive Chain (InstancedMesh), Master-Floor Red Mark & Slack-Tape Switch (TS) ---
+  const lowerSprocket = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.082, tapeW + 0.02, 20), mats.brass);
+  lowerSprocket.name = 'LowerSelectorSprocket';
+  lowerSprocket.rotation.x = Math.PI / 2;
+  lowerSprocket.position.set(-0.18, 0.14, -0.22);
+  root.add(lowerSprocket);
+
+  const chainGroup = new THREE.Group();
+  chainGroup.name = 'SelectorDriveChain';
+  const chainLinksCount = 26;
+  const linkGeo = new THREE.BoxGeometry(0.012, 0.048, 0.018);
+  const chainLinks = new THREE.InstancedMesh(linkGeo, mats.darkSteel, chainLinksCount);
+  const cDummy = new THREE.Object3D();
+  for (let i = 0; i < chainLinksCount; i += 1) {
+    const side = i < chainLinksCount / 2 ? -1 : 1;
+    const step = i % (chainLinksCount / 2);
+    const ly = 0.2 + step * ((fH - 0.2) / (chainLinksCount / 2));
+    cDummy.position.set(-0.18 + side * 0.068, ly, -0.22);
+    cDummy.rotation.set(0, 0, 0);
+    cDummy.updateMatrix();
+    chainLinks.setMatrixAt(i, cDummy.matrix);
+  }
+  chainLinks.instanceMatrix.needsUpdate = true;
+  chainGroup.add(chainLinks);
+  root.add(chainGroup);
+
+  // Master-floor (1F) red indicator mark on frame & contact bar edge
+  const masterMark = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.032, 0.045), mats.redSafety);
+  masterMark.name = 'MasterFloorRedMark';
+  masterMark.position.set(-0.08, 0.24, -0.25);
+  root.add(masterMark);
+
+  // Slack-Tape Switch (TS) enclosure with articulated weighted trip arm
+  const tsGroup = new THREE.Group();
+  tsGroup.name = 'SlackTapeSwitch_TS';
+  tsGroup.position.set(-0.29, 0.28, -0.22);
+  const tsBoxMat = mats.castIron.clone();
+  const tsBox = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.12, 0.085), tsBoxMat);
+  tsGroup.add(tsBox);
+  const tsArmPivot = new THREE.Group();
+  tsArmPivot.position.set(0.045, 0.02, 0);
+  const tsArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.014, 0.018), mats.brass);
+  tsArm.position.set(0.05, 0, 0);
+  tsArmPivot.add(tsArm);
+  const tsRoller = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.02, 10), mats.carbonBrush);
+  tsRoller.rotation.x = Math.PI / 2;
+  tsRoller.position.set(0.105, 0, 0);
+  tsArmPivot.add(tsRoller);
+  tsGroup.add(tsArmPivot);
+  root.add(tsGroup);
+
   return {
     root,
     update(snap) {
@@ -186,6 +237,7 @@ export function buildSelector6850BJ(mats, { mrY }) {
       piePlateGroup.rotation.x = advAngle;
       carRefGroup.rotation.x = sel.piePlateAngleRad;
       sprocket.rotation.z = -sel.piePlateAngleRad * 0.5;
+      lowerSprocket.rotation.z = -sel.piePlateAngleRad * 0.55;
       carriageGroup.position.y = 0.24 + sel.carriageRatio * 1.48;
 
       // Scroll perforated steel tape holes cleanly in sync with physical tape travel
@@ -212,6 +264,11 @@ export function buildSelector6850BJ(mats, { mrY }) {
       } else {
         levelingIndicatorMat.emissive.setHex(sel.inLevelingZone ? 0x38bdf8 : 0x000000);
       }
+
+      // F-21: Slack-tape switch (TS) alert & arm deflection
+      const tsOpen = Boolean(sel.slackTapeSwitchOpen || (snap.safety && snap.safety.slackTapeSwitchOpen));
+      tsArmPivot.rotation.z = tsOpen ? -0.45 : 0.08;
+      tsBoxMat.emissive.setHex(tsOpen ? 0xef4444 : 0x000000);
     },
   };
 }

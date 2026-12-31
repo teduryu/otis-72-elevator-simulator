@@ -99,6 +99,43 @@ export function buildGovernorTypeF(mats, { mrY }) {
   jawBlock.position.set(rGov + 0.05, 0.42, 0.17);
   root.add(jawBlock);
 
+  // --- F-21: Floor Rope Sleeves/Thimbles, Manual Reset Lever & Wire-and-Lead Calibration Seal ---
+  const sleevesGroup = new THREE.Group();
+  sleevesGroup.name = 'GovernorFloorRopeSleeves';
+  for (const rx of [-rGov + 0.01, rGov - 0.01]) {
+    const sleeve = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.028, 0.065, 12), mats.brass);
+    sleeve.position.set(rx, 0.032, 0.17);
+    sleevesGroup.add(sleeve);
+    const thimble = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.005, 6, 12), mats.machinedSteel);
+    thimble.rotation.x = Math.PI / 2;
+    thimble.position.set(rx, 0.064, 0.17);
+    sleevesGroup.add(thimble);
+  }
+  root.add(sleevesGroup);
+
+  const resetLeverPivot = new THREE.Group();
+  resetLeverPivot.name = 'GovernorManualResetLever';
+  resetLeverPivot.position.set(rGov + 0.1, 0.45, 0.17);
+  const resetShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 8), mats.machinedSteel);
+  resetShaft.rotation.z = -0.35;
+  resetShaft.position.set(0.035, 0.075, 0);
+  resetLeverPivot.add(resetShaft);
+  const resetKnob = new THREE.Mesh(new THREE.SphereGeometry(0.022, 10, 10), mats.redSafety);
+  resetKnob.position.set(0.068, 0.145, 0);
+  resetLeverPivot.add(resetKnob);
+  root.add(resetLeverPivot);
+
+  const sealGroup = new THREE.Group();
+  sealGroup.name = 'GovernorCalibrationSeal';
+  sealGroup.position.set(-0.22, 0.78, 0.065);
+  const sealWire = new THREE.Mesh(new THREE.TorusGeometry(0.022, 0.002, 6, 16), mats.machinedSteel);
+  sealGroup.add(sealWire);
+  const leadDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.006, 10), mats.leadSeal);
+  leadDisc.rotation.x = Math.PI / 2;
+  leadDisc.position.set(0, -0.024, 0);
+  sealGroup.add(leadDisc);
+  root.add(sealGroup);
+
   // Electrical overspeed switch housing & snap-action lever
   const switchMat = new THREE.MeshStandardMaterial({ color: 0x1f2328, emissive: 0x000000, roughness: 0.65 });
   const switchBox = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.09), switchMat);
@@ -175,13 +212,14 @@ export function buildGovernorTypeF(mats, { mrY }) {
       }
       collar.position.y = 0.08 + Math.sin(swing) * 0.11;
 
-      // Live mechanical jaw clamp, trip latch articulation, and electrical overspeed switch snap
+      // Live mechanical jaw clamp, trip latch articulation, reset lever, and electrical overspeed switch snap
       const tripped = Boolean(saf && saf.govMechanicalTripped);
       const elecTripped = Boolean(saf && saf.govElectricalTripped);
       latchPivot.rotation.z = tripped ? -0.32 : Math.max(0, (swing - 0.5) * 0.35);
       jawBlock.position.x = tripped ? rGov + 0.002 : rGov + 0.05;
       jawBlock.position.y = tripped ? 0.37 : 0.42;
       jawMat.emissive.setHex(tripped ? 0xef4444 : 0x000000);
+      resetLeverPivot.rotation.z = tripped ? -0.45 : 0;
 
       switchLeverPivot.rotation.z = elecTripped ? 0.45 : 0;
       switchMat.emissive.setHex(elecTripped ? 0xd97706 : 0x000000);

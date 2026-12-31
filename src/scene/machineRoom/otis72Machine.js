@@ -43,6 +43,7 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
   machineGroup.add(bedTop);
 
   const boltGeo = new THREE.CylinderGeometry(0.018, 0.018, 0.045, 6);
+  const boltCoords = [];
   for (let i = -3; i <= 3; i += 1) {
     const x = i * (bedL * 0.13);
     for (const sz of [-1, 1]) {
@@ -51,14 +52,23 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
       machineGroup.add(rib);
 
       if (Math.abs(i) === 3 || i === 0) {
-        const bolt = new THREE.Mesh(boltGeo, mats.machinedSteel);
-        bolt.position.set(x, bedH * 0.68, sz * (bedW * 0.46));
-        machineGroup.add(bolt);
+        boltCoords.push([x, bedH * 0.68, sz * (bedW * 0.46)]);
       }
     }
   }
+  const anchorBolts = new THREE.InstancedMesh(boltGeo, mats.machinedSteel, boltCoords.length);
+  anchorBolts.name = 'BedplateAnchorBolts_Instanced';
+  const dummy = new THREE.Object3D();
+  for (let i = 0; i < boltCoords.length; i += 1) {
+    dummy.position.set(boltCoords[i][0], boltCoords[i][1], boltCoords[i][2]);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    anchorBolts.setMatrixAt(i, dummy.matrix);
+  }
+  anchorBolts.instanceMatrix.needsUpdate = true;
+  machineGroup.add(anchorBolts);
 
-  // --- 2. Pedestal Babbitt Bearing Stands + Brass 1/4" Anti-Magnetic Oil Chains (AAA332BP1) ---
+  // --- 2. Pedestal Babbitt Bearing Stands + Brass 1/4" Anti-Magnetic Oil Chains (AAA332BP1) + Glass Sight Gauges ---
   const oilChains = [];
   for (const bx of [-0.78, 0.84]) {
     const ped = new THREE.Group();
@@ -77,9 +87,29 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
     cap.position.set(0, shaftY - bedH + 0.175, 0);
     ped.add(cap);
 
-    const sight = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.1, 10), mats.brass);
-    sight.position.set(0, shaftY - bedH - 0.05, 0.18);
-    ped.add(sight);
+    // F-21: Glass oil sight gauge with brass fittings and amber oil meniscus
+    const sightGroup = new THREE.Group();
+    sightGroup.name = 'PedestalOilSightGauge';
+    sightGroup.position.set(0, shaftY - bedH - 0.05, 0.185);
+    const sightElbow = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.022, 0.04), mats.brass);
+    sightElbow.position.set(0, -0.045, -0.015);
+    sightGroup.add(sightElbow);
+    const sightTopCap = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.014, 10), mats.brass);
+    sightTopCap.position.y = 0.052;
+    sightGroup.add(sightTopCap);
+    const sightBotCap = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.014, 10), mats.brass);
+    sightBotCap.position.y = -0.045;
+    sightGroup.add(sightBotCap);
+    const sightGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.088, 12), mats.sightGlass);
+    sightGlass.position.y = 0.004;
+    sightGroup.add(sightGlass);
+    const oilLevel = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.009, 0.009, 0.056, 10),
+      new THREE.MeshStandardMaterial({ color: 0x9c6b1f, metalness: 0.15, roughness: 0.2 })
+    );
+    oilLevel.position.y = -0.012;
+    sightGroup.add(oilLevel);
+    ped.add(sightGroup);
 
     const chainRing = new THREE.Mesh(new THREE.TorusGeometry(0.115, 0.008, 8, 24), mats.brass);
     chainRing.rotation.y = Math.PI / 2;
@@ -113,13 +143,18 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
     statorGroup.add(flange);
   }
   const poleBoltGeo = new THREE.CylinderGeometry(0.022, 0.022, 0.04, 6);
+  const poleBolts = new THREE.InstancedMesh(poleBoltGeo, mats.machinedSteel, 8);
+  poleBolts.name = 'StatorPoleBolts_Instanced';
+  const pbDummy = new THREE.Object3D();
   for (let p = 0; p < 8; p += 1) {
     const ang = (p / 8) * Math.PI * 2 + Math.PI / 8;
-    const pb = new THREE.Mesh(poleBoltGeo, mats.machinedSteel);
-    pb.position.set(0, Math.cos(ang) * (statorR + 0.012), Math.sin(ang) * (statorR + 0.012));
-    pb.rotation.x = ang;
-    statorGroup.add(pb);
+    pbDummy.position.set(0, Math.cos(ang) * (statorR + 0.012), Math.sin(ang) * (statorR + 0.012));
+    pbDummy.rotation.set(ang, 0, 0);
+    pbDummy.updateMatrix();
+    poleBolts.setMatrixAt(p, pbDummy.matrix);
   }
+  poleBolts.instanceMatrix.needsUpdate = true;
+  statorGroup.add(poleBolts);
 
   for (const sz of [-1, 1]) {
     const foot = new THREE.Mesh(new THREE.BoxGeometry(0.5, shaftY - bedH - statorR * 0.62, 0.24), mats.otisGreenDark);
@@ -183,14 +218,37 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
   riser.position.x = 0.61;
   rotorGroup.add(riser);
 
+  // F-21: Tachogenerator coupled coaxially to armature shaft end (+X)
+  const tachGroup = new THREE.Group();
+  tachGroup.name = 'Tachogenerator_Assembly';
+  tachGroup.position.set(0.98, shaftY, 0);
+  const tachFlange = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.095, 0.025, 16), mats.darkSteel);
+  tachFlange.rotation.z = Math.PI / 2;
+  tachFlange.position.x = -0.04;
+  tachGroup.add(tachFlange);
+  const tachBody = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.14, 18), mats.otisGreenDark);
+  tachBody.rotation.z = Math.PI / 2;
+  tachBody.position.x = 0.045;
+  tachGroup.add(tachBody);
+  const tachCap = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.058, 0.035, 16), mats.brass);
+  tachCap.rotation.z = Math.PI / 2;
+  tachCap.position.x = 0.13;
+  tachGroup.add(tachCap);
+  const tachJBox = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.045, 0.055), mats.castIron);
+  tachJBox.position.set(0.05, 0.085, 0);
+  tachGroup.add(tachJBox);
+  machineGroup.add(tachGroup);
+
   // φ30 in 12-Groove Drive Sheave (261E1 / 807712) at X = -0.44
   const driveX = -0.44;
   const driveSheaveGroup = new THREE.Group();
+  driveSheaveGroup.name = 'DriveSheave_UGroove_30in';
   driveSheaveGroup.position.x = driveX;
 
   const rimGeo = createGroovedSheaveGeometry(driveR, grooves, pitch, 0.015);
   const driveRim = new THREE.Mesh(rimGeo, mats.castIron);
   driveRim.rotation.z = Math.PI / 2;
+  driveRim.userData = { grooveProfile: 'U-groove' };
   driveSheaveGroup.add(driveRim);
 
   const driveHub = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.26, 20), mats.otisGreenDark);
@@ -274,6 +332,32 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
   magnetHousing.rotation.x = Math.PI / 2;
   magnetHousing.position.set(0, brakeR + 0.19, 0);
   brakeAsm.add(magnetHousing);
+
+  // F-21: Manual Brake Release Lever & Brake Switch (BS) Housing
+  const manualBrakePivot = new THREE.Group();
+  manualBrakePivot.name = 'ManualBrakeReleaseLever';
+  manualBrakePivot.position.set(0, brakeR + 0.19, 0.34);
+  const leverBar = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.32, 0.028), mats.darkSteel);
+  leverBar.position.set(0, 0.14, 0.04);
+  leverBar.rotation.x = 0.25;
+  manualBrakePivot.add(leverBar);
+  const leverGrip = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.11, 10), mats.redSafety);
+  leverGrip.position.set(0, 0.3, 0.08);
+  leverGrip.rotation.x = 0.25;
+  manualBrakePivot.add(leverGrip);
+  brakeAsm.add(manualBrakePivot);
+
+  const bsGroup = new THREE.Group();
+  bsGroup.name = 'BrakeSwitch_BS';
+  bsGroup.position.set(0.09, brakeR + 0.04, 0.36);
+  const bsBoxMat = mats.castIron.clone();
+  const bsBox = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.095, 0.075), bsBoxMat);
+  bsGroup.add(bsBox);
+  const bsPlunger = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.045, 8), mats.brass);
+  bsPlunger.rotation.x = Math.PI / 2;
+  bsPlunger.position.set(0, 0.01, -0.05);
+  bsGroup.add(bsPlunger);
+  brakeAsm.add(bsGroup);
 
   // Twin magnetic iron plungers + leather damper washers
   const washerR = MACHINE_72_SPEC.magnetLeatherWasherOD.value / 2;
@@ -380,9 +464,11 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
   }
 
   const secSheaveGroup = new THREE.Group();
+  secSheaveGroup.name = 'SecondarySheave_UGroove_28in';
   const secRimGeo = createGroovedSheaveGeometry(secR, grooves, pitch, 0.014);
   const secRim = new THREE.Mesh(secRimGeo, mats.castIron);
   secRim.rotation.z = Math.PI / 2;
+  secRim.userData = { grooveProfile: 'U-groove' };
   secSheaveGroup.add(secRim);
 
   const secShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, secShaftL, 18), mats.machinedSteel);
@@ -421,6 +507,9 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
       brakeArmPivots.left.rotation.x = openAngle;
       brakeArmPivots.right.rotation.x = -openAngle;
       mainBrakeSpring.scale.y = 1 - openRatio * 0.1;
+      manualBrakePivot.rotation.x = openRatio * 0.18;
+      bsPlunger.position.z = -0.05 - openRatio * 0.014;
+      bsBoxMat.emissive.setHex(openRatio > 0.5 ? 0x10b981 : 0x000000);
 
       for (let i = 0; i < lowerSprings.length; i += 1) {
         lowerSprings[i].scale.y = 1 - openRatio * 0.16;

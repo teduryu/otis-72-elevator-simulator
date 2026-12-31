@@ -102,6 +102,123 @@ export function buildController69UA(mats, { mrY }) {
     root.add(rod);
   }
 
+  // --- F-21: Rear Cabinet L3 Electrical Details ---
+  const rearL3 = new THREE.Group();
+  rearL3.name = 'RearCabinetL3Details';
+  const dummy = new THREE.Object3D();
+
+  // Copper busbars (InstancedMesh: 3 vertical main buses + 4 horizontal feeder bars)
+  const busGeo = new THREE.BoxGeometry(0.012, 1.48, 0.032);
+  const vBus = new THREE.InstancedMesh(busGeo, mats.copper, 3);
+  vBus.name = 'CopperBusbars_Instanced';
+  for (let i = 0; i < 3; i += 1) {
+    dummy.position.set(frameD / 2 - 0.055, 1.12, -0.34 + i * 0.34);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    vBus.setMatrixAt(i, dummy.matrix);
+  }
+  vBus.instanceMatrix.needsUpdate = true;
+  rearL3.add(vBus);
+
+  const hBusGeo = new THREE.BoxGeometry(0.01, 0.026, panelW - 0.14);
+  const hBus = new THREE.InstancedMesh(hBusGeo, mats.copper, 4);
+  hBus.name = 'CopperFeederBuses_Instanced';
+  for (let i = 0; i < 4; i += 1) {
+    dummy.position.set(frameD / 2 - 0.072, 0.48 + i * 0.4, 0);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    hBus.setMatrixAt(i, dummy.matrix);
+  }
+  hBus.instanceMatrix.needsUpdate = true;
+  rearL3.add(hBus);
+
+  // Ceramic standoff insulators (InstancedMesh: 12 porcelain standoffs)
+  const insGeo = new THREE.CylinderGeometry(0.018, 0.022, 0.048, 10);
+  const insulators = new THREE.InstancedMesh(insGeo, mats.ceramic, 12);
+  insulators.name = 'CeramicInsulators_Instanced';
+  let insIdx = 0;
+  for (let r = 0; r < 4; r += 1) {
+    for (let c = 0; c < 3; c += 1) {
+      dummy.position.set(frameD / 2 - 0.028, 0.48 + r * 0.4, -0.34 + c * 0.34);
+      dummy.rotation.set(0, 0, Math.PI / 2);
+      dummy.updateMatrix();
+      insulators.setMatrixAt(insIdx++, dummy.matrix);
+    }
+  }
+  insulators.instanceMatrix.needsUpdate = true;
+  rearL3.add(insulators);
+
+  // Bundled wiring harness (curved TubeGeometry looms along rear panel edge)
+  const harnessMat = mats.carbonBrush;
+  for (const hz of [-panelW * 0.4, panelW * 0.4]) {
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-frameD / 2 + 0.08, 0.08, hz),
+      new THREE.Vector3(0.0, 0.55, hz * 0.96),
+      new THREE.Vector3(0.18, 1.15, hz * 0.92),
+      new THREE.Vector3(0.18, 1.72, hz * 0.85),
+    ]);
+    const loom = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.018, 8, false), harnessMat);
+    loom.name = 'WiringHarness_Rear';
+    rearL3.add(loom);
+  }
+
+  // Phenolic terminal strips + instanced brass screw lugs
+  const termStrip = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.06, panelW - 0.16), mats.bakelite);
+  termStrip.name = 'TerminalStrips_Rear';
+  termStrip.position.set(frameD / 2 - 0.03, 0.2, 0);
+  rearL3.add(termStrip);
+
+  const lugGeo = new THREE.CylinderGeometry(0.008, 0.008, 0.018, 6);
+  const termLugs = new THREE.InstancedMesh(lugGeo, mats.brass, 16);
+  termLugs.name = 'TerminalLugs_Instanced';
+  for (let i = 0; i < 16; i += 1) {
+    dummy.position.set(frameD / 2 - 0.012, 0.2, -0.45 + i * 0.06);
+    dummy.rotation.set(0, 0, Math.PI / 2);
+    dummy.updateMatrix();
+    termLugs.setMatrixAt(i, dummy.matrix);
+  }
+  termLugs.instanceMatrix.needsUpdate = true;
+  rearL3.add(termLugs);
+
+  // Cartridge fuses (3-phase main control fuses with brass end caps)
+  const fuseGroup = new THREE.Group();
+  fuseGroup.name = 'CartridgeFuses_Rear';
+  fuseGroup.position.set(frameD / 2 - 0.035, 1.9, -0.22);
+  for (let f = 0; f < 3; f += 1) {
+    const fz = f * 0.11;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.11, 10), mats.ceramic);
+    body.position.set(0, 0, fz);
+    fuseGroup.add(body);
+    for (const sy of [-0.055, 0.055]) {
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.022, 10), mats.brass);
+      cap.position.set(0, sy, fz);
+      fuseGroup.add(cap);
+    }
+  }
+  rearL3.add(fuseGroup);
+
+  // Selenium / dry-disc finned rectifier stack (DC control & brake excitation)
+  const rectGroup = new THREE.Group();
+  rectGroup.name = 'SeleniumRectifierStack';
+  rectGroup.position.set(frameD / 2 - 0.08, 0.34, 0.32);
+  const rectRod = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.26, 8), mats.machinedSteel);
+  rectRod.rotation.z = Math.PI / 2;
+  rectGroup.add(rectRod);
+  const plateGeo = new THREE.BoxGeometry(0.005, 0.095, 0.095);
+  const rectPlates = new THREE.InstancedMesh(plateGeo, mats.galvanizedSteel, 14);
+  rectPlates.name = 'SeleniumPlates_Instanced';
+  for (let p = 0; p < 14; p += 1) {
+    dummy.position.set(-0.11 + p * 0.017, 0, 0);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    rectPlates.setMatrixAt(p, dummy.matrix);
+  }
+  rectPlates.instanceMatrix.needsUpdate = true;
+  rectGroup.add(rectPlates);
+  rearL3.add(rectGroup);
+
+  root.add(rearL3);
+
   const cw = ctrl.contactorWidth.value; // 0.127 m along Z
   const ch = ctrl.contactorHeight.value; // 0.252 m along Y
   const cd = ctrl.contactorDepth.value; // 0.148 m along X

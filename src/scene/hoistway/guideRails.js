@@ -116,6 +116,76 @@ export function buildGuideRails(mats, { elev }) {
   brackets.instanceMatrix.needsUpdate = true;
   root.add(brackets);
 
+  // --- F-22: Instanced 5.0 m Rail-Joint Fishplates, Rail Clips & Divider Beams (low draw calls) ---
+  const jointSpacing = 5.0;
+  const jointCountPerRail = Math.floor((railLen - 0.8) / jointSpacing);
+  const fishplateGeo = new THREE.BoxGeometry(0.018, 0.36, 0.13);
+  const fishplates = new THREE.InstancedMesh(fishplateGeo, mats.castIron, jointCountPerRail * 4);
+  fishplates.name = 'RailFishplates_5m_Instanced';
+  let fpIdx = 0;
+  for (let i = 1; i <= jointCountPerRail; i += 1) {
+    const jy = i * jointSpacing;
+    dummy.position.set(-carRailWallX - 0.01, jy, 0);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    fishplates.setMatrixAt(fpIdx++, dummy.matrix);
+
+    dummy.position.set(carRailWallX + 0.01, jy, 0);
+    dummy.updateMatrix();
+    fishplates.setMatrixAt(fpIdx++, dummy.matrix);
+
+    dummy.position.set(-cwtSpanX - cwtSpec.height.value - 0.01, jy, cwtZ);
+    dummy.updateMatrix();
+    fishplates.setMatrixAt(fpIdx++, dummy.matrix);
+
+    dummy.position.set(cwtSpanX + cwtSpec.height.value + 0.01, jy, cwtZ);
+    dummy.updateMatrix();
+    fishplates.setMatrixAt(fpIdx++, dummy.matrix);
+  }
+  fishplates.instanceMatrix.needsUpdate = true;
+  root.add(fishplates);
+
+  // Rail clips (2 clips per bracket)
+  const clipGeo = new THREE.BoxGeometry(0.032, 0.032, 0.038);
+  const railClips = new THREE.InstancedMesh(clipGeo, mats.machinedSteel, countPerRail * 8);
+  railClips.name = 'RailClips_Instanced';
+  let clipIdx = 0;
+  for (let i = 0; i < countPerRail; i += 1) {
+    const y = 0.5 + i * spacing;
+    for (const side of [-1, 1]) {
+      dummy.position.set(-carRailWallX + 0.018, y, side * 0.068);
+      dummy.updateMatrix();
+      railClips.setMatrixAt(clipIdx++, dummy.matrix);
+
+      dummy.position.set(carRailWallX - 0.018, y, side * 0.068);
+      dummy.updateMatrix();
+      railClips.setMatrixAt(clipIdx++, dummy.matrix);
+
+      dummy.position.set(-cwtSpanX - cwtSpec.height.value + 0.018, y, cwtZ + side * 0.062);
+      dummy.updateMatrix();
+      railClips.setMatrixAt(clipIdx++, dummy.matrix);
+
+      dummy.position.set(cwtSpanX + cwtSpec.height.value - 0.018, y, cwtZ + side * 0.062);
+      dummy.updateMatrix();
+      railClips.setMatrixAt(clipIdx++, dummy.matrix);
+    }
+  }
+  railClips.instanceMatrix.needsUpdate = true;
+  root.add(railClips);
+
+  // Horizontal divider beams spanning between rear CWT brackets every 5.0 m
+  const dividerGeo = new THREE.BoxGeometry(BUILDING_SPEC.hoistwayWidthX.value - 0.12, 0.11, 0.09);
+  const dividers = new THREE.InstancedMesh(dividerGeo, mats.darkSteel, jointCountPerRail);
+  dividers.name = 'DividerBeams_Instanced';
+  for (let i = 0; i < jointCountPerRail; i += 1) {
+    dummy.position.set(0, (i + 1) * jointSpacing, cwtZ - 0.19);
+    dummy.rotation.set(0, 0, 0);
+    dummy.updateMatrix();
+    dividers.setMatrixAt(i, dummy.matrix);
+  }
+  dividers.instanceMatrix.needsUpdate = true;
+  root.add(dividers);
+
   // Helper to build an articulated cam-actuated hoistway limit switch (L7S or 1LS/2LS)
   function createLimitSwitch(y, baseColorMat, labelName) {
     const group = new THREE.Group();

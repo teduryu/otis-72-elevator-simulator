@@ -91,6 +91,16 @@ export function buildCounterweight(mats, { elev }) {
     root.add(cheek);
   }
 
+  // F-22: Top 2:1 CWT Sheave Rope Guard Shroud
+  const cwtGuard = new THREE.Mesh(
+    new THREE.TorusGeometry(sheaveR + 0.03, 0.008, 6, 24, Math.PI),
+    mats.redSafety
+  );
+  cwtGuard.name = 'SheaveRopeGuard_CWT';
+  cwtGuard.rotation.y = Math.PI / 2;
+  cwtGuard.position.set(0, sheaveY, 0);
+  root.add(cwtGuard);
+
   return {
     root,
     sheaveLocalY: sheaveY,
