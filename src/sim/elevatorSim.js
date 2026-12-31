@@ -21,6 +21,7 @@ export class ElevatorSimulation {
     this.controller = new Controller69UA();
     this.mechanics = new TractionMechanics();
     this.safety = new SafetySystem();
+    this.suicideCircuitOpen = false; // PR-C1 / F-15 hook ready for PR-E1 fault injection
 
     this.selector.update(this.mechanics.carY, this.mechanics.carV);
     this.controller.syncAuxiliaryRelays({
@@ -79,6 +80,10 @@ export class ElevatorSimulation {
 
   setPhaseFault(fault) {
     this.controller.phaseFault = Boolean(fault);
+  }
+
+  setSuicideCircuitOpen(open) {
+    this.suicideCircuitOpen = Boolean(open);
   }
 
   requestDoorOpen() {
@@ -239,6 +244,7 @@ export class ElevatorSimulation {
           drive: this.drive,
           door: this.door,
           safety: this.safety,
+          mechanics: this.mechanics,
         });
       }
       dir = this.controller.relays.UP ? 1 : this.controller.relays.DOWN ? -1 : 0;
@@ -324,7 +330,7 @@ export class ElevatorSimulation {
     }
 
     // 4. Step 6970A door operator & 6940A per-floor interlocks
-    const allowOpen = this.safety.testMode === 'NORMAL' && this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.05;
+    const allowOpen = this.safety.testMode === 'NORMAL' && this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.08;
     this.door.step(dt, allowOpen, this.selector.currentFloor);
 
     // 5. Step MG set & Ward-Leonard UMV drive
@@ -333,6 +339,9 @@ export class ElevatorSimulation {
       direction: dir,
       targetVoltageRatio,
       suicideClosed,
+      suicideCircuitOpen: this.suicideCircuitOpen,
+      softStopActive: this.controller.softStopActive,
+      allowRelevel: this.controller.relevelingActive,
       doorClosed: this.door.gateSwitchClosed && this.door.allLandingLocksClosed,
       driveOmegaRadS: this.mechanics.getDriveOmegaRadS(),
     });

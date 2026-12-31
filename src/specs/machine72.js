@@ -56,6 +56,16 @@ export const MACHINE_72_SPEC = Object.freeze({
   magnetLeatherWasherOD: spec(inToM(5.5), 'm', 'verified', 'Otis SPL 06-6912E p.7 (800980 magnet core cushion washer)', '5.5 in'),
   brakeCoilResistances: spec([6.7, 15, 19, 23, 36, 55, 200], 'ohm', 'verified', 'Otis SPL 06-6912E p.11 (666-III-1 through 666-III-7)'),
 
+  // 8x19 Hoist Rope Elasticity, Shackle Springs & Micro-Drive Re-Leveling (PR-C1 / F-13)
+  hoistRopeElasticModulus: spec(65e9, 'Pa', 'estimated', '8x19 traction steel rope effective modulus (typical 55.8-75 GPa; Wirerope Works EL_TB_05)'),
+  hoistRopeMetallicAreaFactor: spec(0.405, 'ratio', 'estimated', '8x19 fiber-core traction rope metallic cross-section fill factor (~0.40-0.42)'),
+  hoistRopeTotalMetallicArea: spec(6 * 0.405 * Math.PI * (inToM(0.5) / 2) ** 2, 'm^2', 'derived', '6x 1/2 in 8x19 ropes metallic cross-section area (~3.08e-4 m^2; SSOT matches SPL 06-6912E 1/2 in)'),
+  hoistRopeOverheadLength: spec(4.0, 'm', 'estimated', 'Vertical rope drop from machine room sheave to 10F crosshead sheave'),
+  shackleSpringStiffnessPerRope: spec(1.8e5, 'N/m', 'estimated', 'Dead-end hitch helical shackle spring stiffness per rope (2:1 hitch)'),
+  relevelDeadband: spec(0.006, 'm', 'estimated', '6850BJ Micro-Drive LU/LD automatic re-leveling trigger deadband (6 mm)'),
+  relevelTargetTolerance: spec(0.003, 'm', 'estimated', '6850BJ Micro-Drive automatic re-leveling stop tolerance (<= 3 mm)'),
+  relevelSpeed: spec(0.06, 'm/s', 'estimated', 'Micro-Drive automatic re-leveling creep speed (~12 fpm)'),
+
   // Cooling Blower
   blowerVoltage: spec(115, 'V', 'verified', 'Otis SPL 06-6912E p.16 (6091P7 / 6091P8 squirrel cage blower)', '115 V AC'),
 
