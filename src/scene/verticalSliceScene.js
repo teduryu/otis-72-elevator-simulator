@@ -1,16 +1,14 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import {
-  BUILDING_SPEC,
-  computeBuildingElevations,
-  CAR_LANDING_SPEC,
-} from '../specs/index.js';
+import { BUILDING_SPEC, computeBuildingElevations } from '../specs/index.js';
 import { buildMachineRoomAssembly } from './machineRoom/index.js';
 import { buildHoistwayAssembly } from './hoistway/index.js';
+import { buildCarAndLandingAssembly } from './carLanding/index.js';
 
 /**
- * Otis #72 Machine 3D Scene (Phase 3: High-Detail Machine Room + Hoistway, Pit & 2:1 Roping).
+ * Otis #72 Machine Complete 3D Elevator Scene
+ * (Phase 2 Machine Room + Phase 3 Hoistway/Pit/2:1 Roping + Phase 4 Car/6970A/6940A/2040/Rotodial).
  * Reads simulation snapshots only — zero physics/control logic lives here.
  */
 export class VerticalSliceScene {
@@ -40,11 +38,11 @@ export class VerticalSliceScene {
 
     this._setupLights();
 
-    // Phase 2 High-Detail Machine Room
+    // Phase 2: High-Detail Machine Room (#72 Machine, MG Set, 69UA, 6850BJ, Type F)
     this.machineRoom = buildMachineRoomAssembly({ elev: this.elev });
     this.scene.add(this.machineRoom.root);
 
-    // Phase 3 High-Detail Hoistway, Pit, ISO T-Rails, Counterweight & 6-Rope 2:1 Double-Wrap
+    // Phase 3: High-Detail Hoistway, Pit, ISO T-Rails, Counterweight & 6-Rope 2:1 Double-Wrap
     this.hoistway = buildHoistwayAssembly({
       elev: this.elev,
       mats: this.machineRoom.mats,
@@ -55,8 +53,12 @@ export class VerticalSliceScene {
     });
     this.scene.add(this.hoistway.root);
 
-    // Car Assembly (Phase 4 will upgrade cab, 6261C roller guides, FGC, 6970A/6940A)
-    this._buildCar();
+    // Phase 4: High-Detail Car, 6261C Roller Guides, Type B FGC, 6970A/6940A Doors & 2040/Rotodial
+    this.carLanding = buildCarAndLandingAssembly({
+      elev: this.elev,
+      mats: this.machineRoom.mats,
+    });
+    this.scene.add(this.carLanding.root);
 
     this.setCameraPreset('machine', this.elev.bottomFloorY);
     window.addEventListener('resize', () => this._onResize());
@@ -76,62 +78,11 @@ export class VerticalSliceScene {
     const pitLight = new THREE.PointLight(0xffe7c2, 12.0, 10);
     pitLight.position.set(0.8, 1.9, 0.6);
     this.scene.add(pitLight);
-  }
 
-  _buildCar() {
-    const cab = CAR_LANDING_SPEC.cab;
-    const w = cab.interiorWidthXEst.value;
-    const h = cab.interiorHeightYEst.value;
-    const d = cab.interiorDepthZEst.value;
-
-    this.carGroup = new THREE.Group();
-    this.carGroup.position.set(0, this.elev.bottomFloorY, 0);
-
-    const cabMat = new THREE.MeshStandardMaterial({
-      color: 0xc2b28f,
-      transparent: true,
-      opacity: 0.48,
-      roughness: 0.6,
-    });
-    const cabMesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), cabMat);
-    cabMesh.position.y = h / 2;
-    this.carGroup.add(cabMesh);
-
-    const slingMat = new THREE.MeshStandardMaterial({ color: 0x4b5c6e, metalness: 0.6, roughness: 0.45 });
-    const crosshead = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.18, 0.28), slingMat);
-    crosshead.position.y = h + 0.15;
-    this.carGroup.add(crosshead);
-
-    const safetyPlank = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.22, 0.34), slingMat);
-    safetyPlank.position.y = -0.18;
-    this.carGroup.add(safetyPlank);
-
-    const rCross = cab.crossheadSheaveDiameterEst.value / 2;
-    this.crossheadSheave = new THREE.Mesh(new THREE.CylinderGeometry(rCross, rCross, 0.18, 24), slingMat);
-    this.crossheadSheave.rotation.z = Math.PI / 2;
-    this.crossheadSheave.position.set(0, h + 0.42, 0);
-    this.carGroup.add(this.crossheadSheave);
-
-    const doorW = CAR_LANDING_SPEC.doorOperator.clearOpeningWidth.value / 2;
-    const doorH = CAR_LANDING_SPEC.doorOperator.clearOpeningHeight.value;
-    const doorMat = new THREE.MeshStandardMaterial({ color: 0x8c9aa8, metalness: 0.65, roughness: 0.35 });
-    this.doorLeft = new THREE.Mesh(new THREE.BoxGeometry(doorW, doorH, 0.05), doorMat);
-    this.doorRight = new THREE.Mesh(new THREE.BoxGeometry(doorW, doorH, 0.05), doorMat);
-    this.doorLeft.position.set(-doorW / 2, doorH / 2, d / 2 + 0.04);
-    this.doorRight.position.set(doorW / 2, doorH / 2, d / 2 + 0.04);
-    this.carGroup.add(this.doorLeft, this.doorRight);
-
-    this.doorCrankPivot = new THREE.Group();
-    this.doorCrankPivot.position.set(0, h + 0.18, d / 2 - 0.12);
-    const crankArm = new THREE.Mesh(
-      new THREE.BoxGeometry(0.05, 0.36, 0.04),
-      new THREE.MeshStandardMaterial({ color: 0xff5e1a, metalness: 0.4, roughness: 0.4 })
-    );
-    crankArm.position.y = 0.18;
-    this.doorCrankPivot.add(crankArm);
-    this.carGroup.add(this.doorCrankPivot);
-
-    this.scene.add(this.carGroup);
+    // Dedicated 1F Lobby architectural light for brass Rotodial & 2040/TD74 hall touch station
+    const lobbyLight = new THREE.PointLight(0xfff1d6, 14.0, 9);
+    lobbyLight.position.set(0.4, this.elev.bottomFloorY + 2.75, 2.5);
+    this.scene.add(lobbyLight);
   }
 
   setShaftMode(mode) {
@@ -159,14 +110,14 @@ export class VerticalSliceScene {
       this.camera.position.set(-0.35, mrY + 1.55, 0.95);
       this.controls.target.set(1.55, mrY + 1.18, -0.12);
     } else if (mode === 'cartop') {
-      this.camera.position.set(2.2, carY + 3.4, 2.6);
-      this.controls.target.set(0, carY + 2.6, 0.4);
+      this.camera.position.set(1.75, carY + 3.25, 2.35);
+      this.controls.target.set(0, carY + 2.55, 0.45);
     } else if (mode === 'pit') {
       this.camera.position.set(2.6, 1.65, 2.9);
       this.controls.target.set(-0.1, 0.85, -0.45);
     } else if (mode === 'landing') {
-      this.camera.position.set(0.4, this.elev.bottomFloorY + 1.5, 4.4);
-      this.controls.target.set(0, this.elev.bottomFloorY + 1.2, 0.6);
+      this.camera.position.set(0.65, this.elev.bottomFloorY + 1.65, 3.65);
+      this.controls.target.set(0.1, this.elev.bottomFloorY + 1.55, 1.0);
     }
     this.controls.update();
   }
@@ -176,18 +127,10 @@ export class VerticalSliceScene {
    */
   syncFromSnapshot(snap) {
     const m = snap.mechanics;
-    const d = snap.door;
-
-    this.carGroup.position.y = m.carY;
-    this.crossheadSheave.rotation.x = m.crossheadSheaveAngleRad;
-
-    const halfW = CAR_LANDING_SPEC.doorOperator.clearOpeningWidth.value / 4;
-    this.doorLeft.position.x = -halfW - d.panelOffsetM;
-    this.doorRight.position.x = halfW + d.panelOffsetM;
-    this.doorCrankPivot.rotation.z = -d.crankAngleRad;
 
     this.machineRoom.update(snap);
     this.hoistway.update(snap);
+    this.carLanding.update(snap);
 
     if (this.cameraMode === 'follow') {
       const deltaY = m.carY - this._lastFollowCarY;

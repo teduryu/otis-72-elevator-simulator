@@ -58,6 +58,11 @@ export class TelemetryHud {
     document.getElementById('btn-door-open').addEventListener('click', () => this.sim.requestDoorOpen());
     document.getElementById('btn-door-close').addEventListener('click', () => this.sim.requestDoorClose());
 
+    const hall1fBtn = document.getElementById('btn-hall-1f');
+    if (hall1fBtn) {
+      hall1fBtn.addEventListener('click', () => this.sim.pressHallCall(1, 1));
+    }
+
     const estopBtn = document.getElementById('btn-estop');
     estopBtn.addEventListener('click', () => {
       const next = !this.sim.getSnapshot().controller.eStop;
