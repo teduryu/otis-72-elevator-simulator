@@ -6,44 +6,44 @@ export const GUIDED_TOUR_STOPS = [
   {
     id: 'machine72',
     cam: 'machine',
-    title: '1/6 • Otis #72 Gearless Traction Machine (SPL 06-6912E)',
+    title: '1/6 • Otis #72 直流ギアレス巻上機 (SPL 06-6912E)',
     detail:
-      'φ30" 12-groove drive sheave & φ28" secondary sheave (1/2-pitch axial offset) for 2:1 double-wrap traction. 240 V / 135 A / 127 RPM direct-drive DC motor with cast-iron magnet shoe brake.',
+      'φ30" 12溝の駆動綱車と半ピッチ軸ズレ配置のφ28" そらせ車による 2:1 ダブルラップ方式。240 V / 135 A / 127 RPM 直結直流電動機と鋳鉄製2段階電磁ブレーキを備えます。',
   },
   {
     id: 'controller69ua',
     cam: 'controller',
-    title: '2/6 • Otis 69UA Relay Panel, 6850BJ "Pie Plate" & MG Set',
+    title: '2/6 • Otis 69UA リレー制御盤・6850BJ フロアセレクター・MGセット',
     detail:
-      'Ward-Leonard UMV 4-step acceleration + HS + suicide circuit (<1.5 V residual), 1,800 RPM Y-Δ MG set, 6850BJ synchronous floor selector, and Type F flyball overspeed governor.',
+      'ワードレオナード UMV 4段加速＋HS＋残留電圧消去（スイサイド回路 <1.5 V）、1,800 RPM Y-Δ始動 MGセット、6850BJ 同期フロアセレクター（パイプレート）、Type F 遠心調速機を搭載。',
   },
   {
     id: 'hoistwayCutaway',
     cam: 'cutaway',
-    title: '3/6 • 10-Story Hoistway, ISO T-Rails & 2:1 Double-Wrap Roping',
+    title: '3/6 • 10階建昇降路・ISO T形ガイドレール・2:1 ローピング',
     detail:
-      '32.4 m travel, 6× φ1/2" hoist ropes (5/8" pitch), ISO T140-1/B car rails & T127-2/B CWT rails, 22-subweight counterweight at 42.5% overbalance, and architectural cutaway shaft.',
+      '行程 32.4 m、φ1/2" 主ロープ 6本（ピッチ 5/8"）、かご側 ISO T140-1/B・おもり側 T127-2/B ガイドレール、オーバーバランス率 42.5% の22枚組つり合おもりを再現しています。',
   },
   {
     id: 'cartop6970a',
     cam: 'cartop',
-    title: '4/6 • Car Top: Otis 6970A Harmonic Door Operator & 6261C Rollers',
+    title: '4/6 • かご上設備: Otis 6970A ドア開閉機・6261C ローラーガイド',
     detail:
-      '1/2 HP DC harmonic crank (0–170° sinusoidal motion), Type AU / 6178A φ3-1/4" hanger rollers, 4× Otis 6261C 3-wheel roller guides (φ7-7/8"), and TOC Inspection (INS) station.',
+      '1/2 HP 直流モーター＋ハーモニッククランク（0〜170° 正弦波開閉）、6178A φ3-1/4" ハンガーローラー、3輪式 6261C ローラーガイド、かご上点検運転スイッチボックスを装備。',
   },
   {
     id: 'pit2220',
     cam: 'pit',
-    title: '5/6 • Pit: Otis 2220 Spring-Return Oil Buffers & Tension Sheaves',
+    title: '5/6 • ピット設備: Otis 2220 油圧緩衝器・張り車・ピット停止スイッチ',
     detail:
-      '17 in stroke Otis 2220 oil buffers (bayonet dipstick, no glass sight gauge, 3 in switch), weighted compensating rope tension sheave, and governor pit tension sheave.',
+      '17インチ行程の Otis 2220 スプリングリターン油圧緩衝器（油面棒ゲージ・3インチ作動スイッチ付き）、コンペンロープ張り車、調速機張り車、操作可能なピットストップスイッチを配置。',
   },
   {
     id: 'lobby1f',
     cam: 'landing',
-    title: '6/6 • 1F Lobby: Otis 2040/TD74 Touch Buttons & Brass Rotodial',
+    title: '6/6 • 1F 乗場: Otis 2040/TD74 電子タッチボタン＆真鍮ロートダイヤル',
     detail:
-      'Cold-cathode trigger tube (59×28 mm cutaway on 1F) glowing neon-orange on touch, Otis 6940A landing interlock with φ6" spirator closer, and half-moon brass Rotodial indicator.',
+      '指が触れるとネオン橙色に発光する冷陰極放電管（1Fは59×28 mmカットモデル）、φ6" スパイレーター連動の 6940A 2段階インターロック、半円形真鍮ロートダイヤル階床表示器を再現。',
   },
 ];
 

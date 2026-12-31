@@ -14,6 +14,12 @@ const ROOT_SPECS = {
   carLanding: CAR_LANDING_SPEC,
 };
 
+const STATUS_LABELS = {
+  verified: '一次資料',
+  estimated: '推定値',
+  derived: '算出値',
+};
+
 /**
  * Flattens the nested src/specs/ SSOT parameter ledger into display rows
  * preserving provenance status (verified / estimated / derived), value, unit, and source.
@@ -96,7 +102,7 @@ export class SpecLedgerModal {
     if (!this.tbody) return;
     const filtered = this.filter === 'all' ? this.rows : this.rows.filter((r) => r.status === this.filter);
     if (this.countEl) {
-      this.countEl.textContent = `${filtered.length} / ${this.rows.length} parameters`;
+      this.countEl.textContent = `${filtered.length} / ${this.rows.length} 件の仕様パラメータ`;
     }
     this.tbody.innerHTML = filtered
       .map(
@@ -104,7 +110,7 @@ export class SpecLedgerModal {
           `<tr>
             <td class="mono">${escapeHtml(r.key)}</td>
             <td class="mono">${escapeHtml(r.value)} ${escapeHtml(r.unit)}</td>
-            <td><span class="tag tag-${escapeHtml(r.status)}">${escapeHtml(r.status)}</span></td>
+            <td><span class="tag tag-${escapeHtml(r.status)}">${escapeHtml(STATUS_LABELS[r.status] || r.status)}</span></td>
             <td>${escapeHtml(r.source)}</td>
           </tr>`
       )

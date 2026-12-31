@@ -512,3 +512,93 @@ html, body, #viewport {
     display: none !important;
   }
 }
+
+/* Organized Japanese UI: Segmented Panel Tabs & Collapsible Telemetry Accordions */
+.mini-btn.active {
+  background: var(--otis-green);
+  border-color: #46b676;
+  color: #fff;
+}
+.panel-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 10px;
+  background: rgba(10, 15, 21, 0.72);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+.panel-tab {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 6px 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.panel-tab:hover {
+  color: #fff;
+}
+.panel-tab.active {
+  background: var(--otis-green);
+  border-color: #46b676;
+  color: #fff;
+}
+.tab-pane {
+  display: none;
+}
+.tab-pane.active {
+  display: block;
+}
+.btn-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ui-hint {
+  margin: 4px 0 0;
+  padding: 7px 9px;
+  border-radius: 7px;
+  background: rgba(24, 34, 46, 0.72);
+  border: 1px solid rgba(148, 175, 200, 0.22);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.acc-section {
+  border-top: 1px solid rgba(148, 175, 200, 0.18);
+  padding: 8px 0 4px;
+}
+.acc-section summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  cursor: pointer;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+  user-select: none;
+  padding: 2px 0 6px;
+}
+.acc-section summary::-webkit-details-marker {
+  display: none;
+}
+.acc-section summary::after {
+  content: '▸';
+  font-size: 11px;
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+.acc-section[open] summary {
+  color: #d6e4f0;
+}
+.acc-section[open] summary::after {
+  transform: rotate(90deg);
+}

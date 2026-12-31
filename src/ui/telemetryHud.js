@@ -2,37 +2,81 @@ import { BUILDING_SPEC } from '../specs/index.js';
 import { LB_TO_KG } from '../specs/units.js';
 
 const RELAY_LABELS = [
-  ['MG', 'MG'],
-  ['UP', 'UP'],
-  ['DOWN', 'DN'],
-  ['BK', 'BK'],
-  ['HS', 'HS'],
-  ['ACCEL_1', '1A'],
-  ['ACCEL_2', '2A'],
-  ['ACCEL_3', '3A'],
-  ['ACCEL_4', '4A'],
-  ['SUICIDE', 'SUI'],
-  ['Y', 'Y'],
-  ['DELTA', 'Δ'],
-  ['DO', 'DO'],
-  ['DC', 'DC'],
-  ['LU', 'LU'],
-  ['LD', 'LD'],
-  ['SF', 'SF'],
-  ['DL', 'DL'],
-  ['OL', 'OL'],
+  ['MG', 'MG', 'MGセット主電源'],
+  ['UP', 'UP', '上昇方向接触器'],
+  ['DOWN', 'DN', '下降方向接触器'],
+  ['BK', 'BK', '2段階電磁ブレーキ'],
+  ['HS', 'HS', '高速運転継電器'],
+  ['ACCEL_1', '1A', '1段加速継電器'],
+  ['ACCEL_2', '2A', '2段加速継電器'],
+  ['ACCEL_3', '3A', '3段加速継電器'],
+  ['ACCEL_4', '4A', '4段加速継電器'],
+  ['SUICIDE', 'SUI', '残留電圧消去 (スイサイド)'],
+  ['Y', 'Y', 'MGスター始動接触器'],
+  ['DELTA', 'Δ', 'MGデルタ運転接触器'],
+  ['DO', 'DO', '6970A 開扉継電器'],
+  ['DC', 'DC', '6970A 閉扉継電器'],
+  ['LU', 'LU', '着床微調整 (上昇)'],
+  ['LD', 'LD', '着床微調整 (下降)'],
+  ['SF', 'SF', '安全回路継電器'],
+  ['DL', 'DL', '6940A ドア施錠確認'],
+  ['OL', 'OL', '過負荷保護継電器'],
 ];
+
+const PHASE_LABELS = {
+  IDLE: '待機',
+  MG_STARTING: 'MG起動中',
+  ACCELERATING: '加速中',
+  CRUISING: '定速走行',
+  DECELERATING: '減速中',
+  LEVELING: '着床調整',
+  STOPPED_DOOR: 'ドア開閉',
+  SAFETY_TRIP: '安全遮断',
+  INSPECTION: '点検運転',
+  OVERSPEED_TEST: '過速度試験',
+  BUFFER_TEST: '緩衝器試験',
+};
+
+const BRAKE_STAGE_LABELS = {
+  SET: '制動',
+  PICKING: '吸引中',
+  HOLDING: '開放保持',
+  SETTING: '制動移行',
+};
+
+const DOOR_STATE_LABELS = {
+  CLOSED: '全閉',
+  UNLOCKING: '解錠中',
+  OPENING: '開扉中',
+  OPEN: '全開',
+  CLOSING: '閉扉中',
+  RELOCKING: '施錠中',
+};
+
+const MG_STATE_LABELS = {
+  OFF: '停止',
+  WYE_START: 'Y始動',
+  DELTA_RUN: 'Δ運転',
+  COASTING: '惰性減速',
+};
+
+const TEST_MODE_LABELS = {
+  NORMAL: '通常',
+  INSPECTION: '点検',
+  OVERSPEED_TEST: '過速度試験',
+  BUFFER_TEST: '緩衝器試験',
+};
 
 const CAM_HOTKEYS = ['machine', 'brakeComm', 'controller', 'cutaway', 'follow', 'cartop', 'pit', 'landing'];
 const QUALITY_MODES = [
-  ['auto', 'Quality: Auto DPR'],
-  ['high', 'Quality: High (2× DPR)'],
-  ['eco', 'Quality: Eco (1× DPR)'],
+  ['auto', '描画品質: 自動 (Auto DPR)'],
+  ['high', '描画品質: 高画質 (2× DPR)'],
+  ['eco', '描画品質: 省電力 (1× DPR)'],
 ];
 
 /**
  * Interactive Otis 2040/TD74 COP, Phase 5 Safety Sandbox & Audio,
- * and Phase 6 Guided Tour, glTF Export, Spec Ledger & Performance HUD.
+ * and Phase 6 Guided Tour, glTF Export, Spec Ledger & Performance HUD (Japanese UI).
  */
 export class TelemetryHud {
   constructor(sim, sceneView, audioEngine = null, tour = null, specModal = null) {
@@ -70,10 +114,11 @@ export class TelemetryHud {
 
   _buildRelayStrip() {
     const strip = document.getElementById('relay-strip');
-    for (const [key, label] of RELAY_LABELS) {
+    for (const [key, label, tooltip] of RELAY_LABELS) {
       const el = document.createElement('div');
       el.className = `relay-led${key === 'SUICIDE' ? ' suicide' : ''}`;
       el.textContent = label;
+      el.title = tooltip;
       strip.appendChild(el);
       this.relayEls.set(key, el);
     }
@@ -84,6 +129,19 @@ export class TelemetryHud {
     camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === camKey));
     const idx = CAM_HOTKEYS.indexOf(camKey);
     if (idx >= 0) this.camCycleIdx = idx;
+  }
+
+  _setLeftTab(tabKey) {
+    const tabs = document.querySelectorAll('[data-left-tab]');
+    const panes = document.querySelectorAll('[data-left-pane]');
+    tabs.forEach((t) => {
+      const active = t.dataset.leftTab === tabKey;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    panes.forEach((p) => {
+      p.classList.toggle('active', p.dataset.leftPane === tabKey);
+    });
   }
 
   _setMobileSheet(which) {
@@ -117,6 +175,16 @@ export class TelemetryHud {
     }
   }
 
+  _syncAudioUi(on) {
+    const audioBtn = document.getElementById('btn-audio');
+    if (audioBtn) {
+      audioBtn.textContent = on ? '🔊 音ON' : '🔇 音OFF';
+      audioBtn.classList.toggle('active', on);
+    }
+    const mobAudioBtn = document.getElementById('btn-mob-audio');
+    if (mobAudioBtn) mobAudioBtn.classList.toggle('active', on);
+  }
+
   _setHudHidden(hidden) {
     this.hudHidden = Boolean(hidden);
     const left = document.getElementById('hud-left');
@@ -134,12 +202,12 @@ export class TelemetryHud {
     const toggleBtn = document.getElementById('btn-tour-toggle');
 
     if (toggleBtn) {
-      toggleBtn.textContent = active ? '⏸ Stop' : '▶ Tour';
+      toggleBtn.textContent = active ? '⏸ 停止' : '▶ 開始';
       toggleBtn.classList.toggle('active', active);
     }
     const mobTourBtn = document.getElementById('btn-mob-tour');
     if (mobTourBtn) {
-      mobTourBtn.textContent = active ? '⏸ Stop' : '▶ Tour';
+      mobTourBtn.textContent = active ? '⏸ 停止' : '▶ ツアー';
       mobTourBtn.classList.toggle('active', active);
     }
     if (!banner) return;
@@ -153,6 +221,11 @@ export class TelemetryHud {
   }
 
   _bindControls() {
+    // Left panel segmented tabs
+    document.querySelectorAll('[data-left-tab]').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => this._setLeftTab(tabBtn.dataset.leftTab));
+    });
+
     document.getElementById('btn-door-open').addEventListener('click', () => this.sim.requestDoorOpen());
     document.getElementById('btn-door-close').addEventListener('click', () => this.sim.requestDoorClose());
 
@@ -173,10 +246,7 @@ export class TelemetryHud {
     if (audioBtn && this.audio) {
       audioBtn.addEventListener('click', () => {
         const on = this.audio.toggle();
-        audioBtn.textContent = on ? '🔊 Audio: ON (Physical-Sync)' : '🔊 Audio: OFF (Click to Enable)';
-        audioBtn.classList.toggle('active', on);
-        const mb = document.getElementById('btn-mob-audio');
-        if (mb) mb.classList.toggle('active', on);
+        this._syncAudioUi(on);
       });
     }
 
@@ -255,7 +325,6 @@ export class TelemetryHud {
     };
     bindTourBtn('btn-tour-toggle', () => {
       const started = this.tour.toggle();
-      // Trigger a lively demo trip to 10F if idle at 1F when tour begins
       if (started && this.sim.getSnapshot().controller.phase === 'IDLE') {
         this.sim.pressCarCall(10);
       }
@@ -278,7 +347,7 @@ export class TelemetryHud {
         this.shaftMode = this.shaftMode === 'cutaway' ? 'wireframe' : 'cutaway';
         this.sceneView.setShaftMode(this.shaftMode);
         shaftBtn.textContent =
-          this.shaftMode === 'cutaway' ? 'Shaft Walls: Cutaway (On)' : 'Shaft Walls: Wireframe Only';
+          this.shaftMode === 'cutaway' ? '昇降路壁: カット表示 (ON)' : '昇降路壁: ワイヤーフレームのみ';
       });
     }
 
@@ -288,7 +357,7 @@ export class TelemetryHud {
       if (!btn) return;
       btn.addEventListener('click', async () => {
         btn.disabled = true;
-        btn.textContent = 'Exporting...';
+        btn.textContent = '書き出し中...';
         try {
           await this.sceneView.exportGlb(scope);
         } finally {
@@ -297,8 +366,8 @@ export class TelemetryHud {
         }
       });
     };
-    bindExport('btn-export-machine', 'machine', 'Export #72 .GLB');
-    bindExport('btn-export-full', 'all', 'Export Full .GLB');
+    bindExport('btn-export-machine', 'machine', '#72 機械室 .GLB');
+    bindExport('btn-export-full', 'all', '全体モデル .GLB');
 
     const specBtn = document.getElementById('btn-spec-ledger');
     if (specBtn && this.specModal) {
@@ -371,11 +440,7 @@ export class TelemetryHud {
     if (mobAudioBtn && this.audio) {
       mobAudioBtn.addEventListener('click', () => {
         const on = this.audio.toggle();
-        mobAudioBtn.classList.toggle('active', on);
-        if (audioBtn) {
-          audioBtn.textContent = on ? '🔊 Audio: ON (Physical-Sync)' : '🔊 Audio: OFF (Click to Enable)';
-          audioBtn.classList.toggle('active', on);
-        }
+        this._syncAudioUi(on);
       });
     }
     if (mobTourBtn && this.tour) {
@@ -400,40 +465,46 @@ export class TelemetryHud {
       el.classList.toggle('on', Boolean(ctrl.relays[key]));
     }
 
-    const floorText = `${sel.currentFloor}F • ${ctrl.phase}`;
+    const phaseLabel = PHASE_LABELS[ctrl.phase] || ctrl.phase;
+    const floorText = `${sel.currentFloor}F • ${phaseLabel}`;
     document.getElementById('t-floor').textContent = floorText;
     const mFloor = document.getElementById('m-floor');
     const mSpeed = document.getElementById('m-speed');
     if (mFloor) mFloor.textContent = floorText;
     if (mSpeed) mSpeed.textContent = `${Math.abs(m.carSpeedFpm).toFixed(0)} fpm`;
+
     document.getElementById('t-speed').textContent = `${m.carSpeedFpm.toFixed(1)} fpm (${m.carV.toFixed(2)} m/s)`;
     document.getElementById('t-rpm').textContent = `${m.driveRpm.toFixed(1)} RPM`;
     document.getElementById('t-sec-rpm').textContent = `${m.secondaryRpm.toFixed(1)} RPM`;
     document.getElementById('t-roller-rpm').textContent = `${m.rollerGuideRpm.toFixed(1)} RPM`;
-    const bStage = m.brakeStage || (m.brakeOpenRatio > 0.5 ? 'HOLDING' : 'SET');
-    const bAmp = (m.brakeCoilCurrentA ?? 0).toFixed(1);
-    document.getElementById('t-brake').textContent = bStage === 'SET' ? 'SET (0.0 A)' : `${bStage} (${bAmp} A)`;
 
-    document.getElementById('t-mg').textContent = `${drv.mgState} (${drv.mgRpm.toFixed(0)} RPM)`;
+    const bStageRaw = m.brakeStage || (m.brakeOpenRatio > 0.5 ? 'HOLDING' : 'SET');
+    const bStageLabel = BRAKE_STAGE_LABELS[bStageRaw] || bStageRaw;
+    const bAmp = (m.brakeCoilCurrentA ?? 0).toFixed(1);
+    document.getElementById('t-brake').textContent = `${bStageLabel} (${bStageRaw === 'SET' ? '0.0' : bAmp} A)`;
+
+    const mgLabel = MG_STATE_LABELS[drv.mgState] || drv.mgState;
+    document.getElementById('t-mg').textContent = `${mgLabel} (${drv.mgRpm.toFixed(0)} RPM)`;
     document.getElementById('t-volts').textContent = `${drv.generatorVoltageV.toFixed(1)} V`;
     document.getElementById('t-amps').textContent = `${drv.armatureCurrentA.toFixed(1)} A`;
     document.getElementById('t-field').textContent = `${drv.shuntFieldA.toFixed(2)} A`;
 
     const modeEl = document.getElementById('t-mode');
     if (drv.isRegenerating) {
-      modeEl.textContent = 'REGEN BRAKING';
+      modeEl.textContent = '回生制動';
       modeEl.className = 'badge-regen';
     } else if (drv.suicideActive) {
-      modeEl.textContent = `SUICIDE (${drv.generatorVoltageV.toFixed(2)} V)`;
+      modeEl.textContent = `残留電圧消去 (${drv.generatorVoltageV.toFixed(2)} V)`;
       modeEl.className = 'badge-warn';
     } else {
-      modeEl.textContent = 'MOTORING (UMV)';
+      modeEl.textContent = '力行運転 (UMV)';
       modeEl.className = '';
     }
 
     const crankDeg = ((d.crankAngleRad * 180) / Math.PI).toFixed(0);
-    document.getElementById('t-door').textContent = `${d.state} (${crankDeg}°)`;
-    document.getElementById('t-lock').textContent = d.interlockClosed ? 'LOCKED (SAFE)' : 'UNLOCKED';
+    const doorLabel = DOOR_STATE_LABELS[d.state] || d.state;
+    document.getElementById('t-door').textContent = `${doorLabel} (${crankDeg}°)`;
+    document.getElementById('t-lock').textContent = d.interlockClosed ? '施錠 (安全)' : '解錠中';
 
     const estopBtn = document.getElementById('btn-estop');
     if (estopBtn) estopBtn.classList.toggle('active', Boolean(ctrl.eStop));
@@ -447,32 +518,33 @@ export class TelemetryHud {
       if (insUpBtn) insUpBtn.disabled = !isIns;
       if (insDownBtn) insDownBtn.disabled = !isIns;
 
+      const modeName = TEST_MODE_LABELS[saf.testMode] || saf.testMode;
       const govStatus = saf.pitStopOpen
-        ? 'PIT STOP'
+        ? 'ピット停止'
         : saf.l7sTripped
-          ? 'L7S LIMIT'
+          ? 'L7S作動'
           : saf.govMechanicalTripped
-            ? 'MECH TRIP'
+            ? '機械トリップ'
             : saf.govElectricalTripped
-              ? 'ELEC TRIP'
-              : 'OK';
+              ? '電気トリップ'
+              : '正常';
       const safEl = document.getElementById('t-safety-mode');
       if (safEl) {
-        safEl.textContent = `${saf.testMode} • ${govStatus}`;
+        safEl.textContent = `${modeName} • ${govStatus}`;
         safEl.className = saf.safetyStringOpen ? 'badge-warn' : '';
       }
 
       const fgcEl = document.getElementById('t-fgc');
       if (fgcEl) {
         fgcEl.textContent = saf.fgcEngaged
-          ? `CLAMPED (${saf.fgcStopDistanceIn.toFixed(1)} in)`
-          : 'CLEAR (0.0 in)';
+          ? `把持停止 (${saf.fgcStopDistanceIn.toFixed(1)} in)`
+          : '解除 (0.0 in)';
         fgcEl.className = saf.fgcEngaged ? 'badge-warn' : '';
       }
 
       const bufEl = document.getElementById('t-buffer');
       if (bufEl) {
-        const sw = saf.bufferSwitchTripped ? ' • SW TRIP' : '';
+        const sw = saf.bufferSwitchTripped ? ' • SW作動' : '';
         bufEl.textContent = `${saf.bufferCompressionIn.toFixed(1)} in / 17.0 in${sw}`;
         bufEl.className = saf.bufferSwitchTripped ? 'badge-warn' : '';
       }
