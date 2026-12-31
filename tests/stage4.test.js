@@ -180,3 +180,38 @@ test('Stages 1–4 Full System Regression: multi-floor run, 2-stage brake, rail 
   assert.ok(reversedOnSafetyEdge, 'Stage 3+4 regression: 3D safety edge tap must reverse closing door');
   assert.ok(reachedFloor7, 'Full-system regression: car must complete 3F stop and reach 7F');
 });
+
+test('Startup Guardrail: index.html importmap pins three and three/addons/ to the exact same version', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf-8');
+  const match = html.match(/<script\s+type="importmap">([\s\S]*?)<\/script>/);
+  assert.ok(match, 'index.html must contain an importmap');
+  const map = JSON.parse(match[1]);
+  const threeUrl = map.imports?.three;
+  const addonsUrl = map.imports?.['three/addons/'];
+  assert.ok(threeUrl && addonsUrl, 'importmap must declare both three and three/addons/');
+  const vThree = threeUrl.match(/three@([0-9]+\.[0-9]+\.[0-9]+)/);
+  const vAddons = addonsUrl.match(/three@([0-9]+\.[0-9]+\.[0-9]+)/);
+  assert.ok(vThree, `three import must pin an explicit version: ${threeUrl}`);
+  assert.ok(vAddons, `three/addons/ import must pin an explicit version: ${addonsUrl}`);
+  assert.equal(vThree[1], vAddons[1], `three (${vThree[1]}) and three/addons/ (${vAddons[1]}) versions must match`);
+});
+
+test('Startup Guardrail: all DOM IDs referenced by main/HUD/SpecLedger exist in index.html', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf-8');
+  const htmlIds = new Set([...html.matchAll(/id="([^"]+)"/g)].map((m) => m[1]));
+  const uiFiles = ['../src/main.js', '../src/ui/telemetryHud.js', '../src/ui/specLedgerModal.js'];
+  const missing = [];
+  for (const rel of uiFiles) {
+    const code = fs.readFileSync(new URL(rel, import.meta.url), 'utf-8');
+    for (const m of code.matchAll(/getElementById\(['"]([^'"]+)['"]\)/g)) {
+      if (!htmlIds.has(m[1])) missing.push(`${rel}: #${m[1]}`);
+    }
+  }
+  assert.deepEqual(missing, [], `Missing HTML IDs: ${missing.join(', ')}`);
+});
+
+test('Startup Guardrail: GLTFExporter is dynamically imported so optional export never blocks boot', () => {
+  const exporterSrc = fs.readFileSync(new URL('../src/scene/gltfExporter.js', import.meta.url), 'utf-8');
+  assert.ok(!/^import\s+.*GLTFExporter/m.test(exporterSrc), 'GLTFExporter must not be statically imported at top level');
+  assert.ok(exporterSrc.includes("import('three/addons/exporters/GLTFExporter.js')"), 'GLTFExporter must be dynamically imported');
+});

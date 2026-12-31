@@ -162,7 +162,7 @@ export class TelemetryHud {
 
   _selectCamera(camKey) {
     this.highlightCameraButton(camKey);
-    this.sceneView.setCameraPreset(camKey, this.sim.getSnapshot().mechanics.carY, true);
+    if (this.sceneView) this.sceneView.setCameraPreset(camKey, this.sim.getSnapshot().mechanics.carY, true);
   }
 
   _syncLoadUi(kg) {
@@ -345,7 +345,7 @@ export class TelemetryHud {
     if (shaftBtn) {
       shaftBtn.addEventListener('click', () => {
         this.shaftMode = this.shaftMode === 'cutaway' ? 'wireframe' : 'cutaway';
-        this.sceneView.setShaftMode(this.shaftMode);
+        if (this.sceneView) this.sceneView.setShaftMode(this.shaftMode);
         shaftBtn.textContent =
           this.shaftMode === 'cutaway' ? '昇降路壁: カット表示 (ON)' : '昇降路壁: ワイヤーフレームのみ';
       });
@@ -359,7 +359,7 @@ export class TelemetryHud {
         btn.disabled = true;
         btn.textContent = '書き出し中...';
         try {
-          await this.sceneView.exportGlb(scope);
+          if (this.sceneView) await this.sceneView.exportGlb(scope);
         } finally {
           btn.disabled = false;
           btn.textContent = defaultLabel;
@@ -380,7 +380,7 @@ export class TelemetryHud {
       qualityBtn.addEventListener('click', () => {
         this.qualityIdx = (this.qualityIdx + 1) % QUALITY_MODES.length;
         const [mode, text] = QUALITY_MODES[this.qualityIdx];
-        this.sceneView.setQualityMode(mode);
+        if (this.sceneView) this.sceneView.setQualityMode(mode);
         qualityBtn.textContent = text;
       });
     }
@@ -552,7 +552,7 @@ export class TelemetryHud {
 
     // Update 60 fps Performance telemetry at 2 Hz
     const now = performance.now();
-    if (now - this._lastPerfUi >= 500 && this.sceneView.getPerformanceStats) {
+    if (now - this._lastPerfUi >= 500 && this.sceneView && this.sceneView.getPerformanceStats) {
       this._lastPerfUi = now;
       const perf = this.sceneView.getPerformanceStats();
       const perfEl = document.getElementById('t-perf');
