@@ -45,10 +45,29 @@ export class VerticalSliceScene {
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.08;
+    this.controls.enableRotate = true;
+    this.controls.enableZoom = true;
+    this.controls.enablePan = true;
+    this.controls.screenSpacePanning = true;
+    this.controls.zoomToCursor = true;
+    this.controls.rotateSpeed = 0.78;
+    this.controls.zoomSpeed = 1.25;
+    this.controls.panSpeed = 0.9;
+    this.controls.minDistance = 0.45;
+    this.controls.maxDistance = 85;
+    this.controls.touches = {
+      ONE: THREE.TOUCH.ROTATE,
+      TWO: THREE.TOUCH.DOLLY_PAN,
+    };
     // Immediately cancel camera tween when the user grabs OrbitControls
     this.controls.addEventListener('start', () => {
       this._tween = null;
+      const hint = document.getElementById('gesture-hint');
+      if (hint) hint.classList.add('fade-out');
     });
+
+    this._setupTouchGestures();
 
     this._setupLights();
 
@@ -240,6 +259,84 @@ export class VerticalSliceScene {
 
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
+  }
+
+  _setupTouchGestures() {
+    const dom = this.renderer.domElement;
+    // Prevent iOS Safari native page pinch-zoom from hijacking 3D OrbitControls pinch
+    const blockSafariGesture = (e) => e.preventDefault();
+    dom.addEventListener('gesturestart', blockSafariGesture, { passive: false });
+    dom.addEventListener('gesturechange', blockSafariGesture, { passive: false });
+    dom.addEventListener('gestureend', blockSafariGesture, { passive: false });
+
+    // Double-tap (touch) or double-click (desktop) -> smooth raycast focus onto tapped 3D component
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    let downX = 0;
+    let downY = 0;
+    let lastTapTime = 0;
+    let lastTapX = 0;
+    let lastTapY = 0;
+    let activePointers = 0;
+
+    const focusAtClientPoint = (clientX, clientY) => {
+      const rect = dom.getBoundingClientRect();
+      ndc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ndc, this.camera);
+      const targets = [this.machineRoom.root, this.hoistway.root, this.carLanding.root];
+      const hits = raycaster.intersectObjects(targets, true);
+      if (hits.length > 0) {
+        const hitPt = hits[0].point.clone();
+        const viewDir = this.camera.position.clone().sub(this.controls.target).normalize();
+        const curDist = this.camera.position.distanceTo(this.controls.target);
+        const nextDist = Math.max(1.15, Math.min(7.5, curDist * 0.58));
+        const endPos = hitPt.clone().addScaledVector(viewDir, nextDist);
+        this._tween = {
+          startPos: this.camera.position.clone(),
+          endPos,
+          startTarget: this.controls.target.clone(),
+          endTarget: hitPt,
+          elapsed: 0,
+          duration: 0.55,
+        };
+      } else {
+        this.setCameraPreset(this.cameraMode, this._lastFollowCarY, true);
+      }
+    };
+
+    dom.addEventListener('pointerdown', (e) => {
+      activePointers += 1;
+      if (activePointers === 1) {
+        downX = e.clientX;
+        downY = e.clientY;
+      }
+    });
+
+    dom.addEventListener('pointerup', (e) => {
+      const wasSingle = activePointers === 1;
+      activePointers = Math.max(0, activePointers - 1);
+      if (!wasSingle || e.pointerType !== 'touch') return;
+      const moveDist = Math.hypot(e.clientX - downX, e.clientY - downY);
+      if (moveDist > 16) return;
+      const now = performance.now();
+      if (now - lastTapTime < 320 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 32) {
+        lastTapTime = 0;
+        focusAtClientPoint(e.clientX, e.clientY);
+      } else {
+        lastTapTime = now;
+        lastTapX = e.clientX;
+        lastTapY = e.clientY;
+      }
+    });
+
+    dom.addEventListener('pointercancel', () => {
+      activePointers = Math.max(0, activePointers - 1);
+    });
+
+    dom.addEventListener('dblclick', (e) => {
+      focusAtClientPoint(e.clientX, e.clientY);
+    });
   }
 
   _onResize() {
