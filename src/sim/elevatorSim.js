@@ -63,6 +63,10 @@ export class ElevatorSimulation {
     this.door.requestClose();
   }
 
+  triggerDoorSafetyEdge() {
+    return this.door.triggerSafetyEdge();
+  }
+
   // --- Phase 5 Safety Test Sandbox & Inspection Controls ---
 
   startOverspeedTest() {

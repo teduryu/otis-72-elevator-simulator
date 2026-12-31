@@ -43,8 +43,8 @@ function createRotodialTexture() {
 
 /**
  * High-Detail 1F–10F Hoistway Landing Doors, Otis 6940A Interlocks, φ6" Spirator Closers,
- * Otis 2040/TD74 Hall Call Touch Buttons (with 1F cutaway cold-cathode trigger tubes),
- * and 1F Lobby Half-Moon Brass Otis Rotodial Position Indicator.
+ * Otis 2040/TD74 Hall Call Touch Buttons (with 60 Hz cold-cathode neon plasma shimmer & 1F cutaway tube),
+ * Directional Arrival Hall Lanterns (UP green / DOWN red), and 1F Lobby Brass Otis Rotodial.
  */
 export function buildLandingFixtures(mats, { elev }) {
   const dShaft = BUILDING_SPEC.hoistwayDepthZ.value;
@@ -104,11 +104,20 @@ export function buildLandingFixtures(mats, { elev }) {
     }
     fg.add(lockHookPivot);
 
-    // φ6" SmarTork / Spirator Reel Closer on top-left of entrance header
-    const spirator = new THREE.Mesh(new THREE.CylinderGeometry(spiratorR, spiratorR, 0.045, 20), mats.castIron);
-    spirator.rotation.x = Math.PI / 2;
-    spirator.position.set(-openW / 2 - 0.14, openH + 0.14, doorZ - 0.05);
-    fg.add(spirator);
+    // φ6" SmarTork / Spirator Reel Closer on top-left of entrance header (rotates & winds steel cable)
+    const spiratorGroup = new THREE.Group();
+    spiratorGroup.position.set(-openW / 2 - 0.14, openH + 0.14, doorZ - 0.05);
+    const spiratorReel = new THREE.Mesh(new THREE.CylinderGeometry(spiratorR, spiratorR, 0.045, 20), mats.castIron);
+    spiratorReel.rotation.x = Math.PI / 2;
+    spiratorGroup.add(spiratorReel);
+    const spiratorSpoke = new THREE.Mesh(new THREE.BoxGeometry(spiratorR * 1.75, 0.016, 0.052), mats.brass);
+    spiratorGroup.add(spiratorSpoke);
+    fg.add(spiratorGroup);
+
+    // Visible steel closer cable spanning from spirator reel to left landing door hanger
+    const spiratorCable = new THREE.Mesh(new THREE.BoxGeometry(1, 0.005, 0.005), mats.machinedSteel);
+    spiratorCable.position.set(-openW / 2 - 0.02, openH + 0.1, doorZ - 0.03);
+    fg.add(spiratorCable);
 
     // Otis 2040/TD74 Hall Call Touch Station on right landing jamb (+X, +Z)
     const hallX = openW / 2 + 0.24;
@@ -121,18 +130,38 @@ export function buildLandingFixtures(mats, { elev }) {
 
     if (floorNum < elev.floorElevations.length) {
       const upBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.015, 14), upMat);
+      upBtn.name = `HallCall_Up_${floorNum}`;
+      upBtn.userData = { interactiveType: 'hallCall', floor: floorNum, dir: 1 };
       upBtn.rotation.x = Math.PI / 2;
       upBtn.position.set(hallX, 1.17, doorZ + 0.078);
       fg.add(upBtn);
     }
     if (floorNum > 1) {
       const dnBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.015, 14), dnMat);
+      dnBtn.name = `HallCall_Down_${floorNum}`;
+      dnBtn.userData = { interactiveType: 'hallCall', floor: floorNum, dir: -1 };
       dnBtn.rotation.x = Math.PI / 2;
       dnBtn.position.set(hallX, 1.07, doorZ + 0.078);
       fg.add(dnBtn);
     }
 
-    // 1F Lobby Special Features: Cutaway 2040/TD74 Cold-Cathode Trigger Tube (59 x 28 mm) + Brass Rotodial
+    // Directional Arrival Hall Lantern on right transom jamb (UP green / DOWN red)
+    const lanternHousing = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.16, 0.045), mats.brass);
+    lanternHousing.position.set(hallX, openH - 0.12, doorZ + 0.065);
+    fg.add(lanternHousing);
+
+    const lanternUpMat = new THREE.MeshStandardMaterial({ color: 0x163826, emissive: 0x000000, roughness: 0.25 });
+    const lanternUp = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.042, 3), lanternUpMat);
+    lanternUp.position.set(hallX, openH - 0.088, doorZ + 0.092);
+    fg.add(lanternUp);
+
+    const lanternDnMat = new THREE.MeshStandardMaterial({ color: 0x3b1818, emissive: 0x000000, roughness: 0.25 });
+    const lanternDn = new THREE.Mesh(new THREE.ConeGeometry(0.024, 0.042, 3), lanternDnMat);
+    lanternDn.rotation.z = Math.PI;
+    lanternDn.position.set(hallX, openH - 0.152, doorZ + 0.092);
+    fg.add(lanternDn);
+
+    // 1F Lobby Special Features: Cutaway 2040/TD74 Cold-Cathode Trigger Tube (59 x 28 mm)
     let tubeMat = null;
     if (floorNum === 1) {
       const tubeH = fixSpec.touchTubeHeight.value; // 59 mm
@@ -151,7 +180,19 @@ export function buildLandingFixtures(mats, { elev }) {
     }
 
     root.add(fg);
-    floorAssemblies.push({ floorNum, leftLeaf, rightLeaf, lockHookPivot, upMat, dnMat, tubeMat });
+    floorAssemblies.push({
+      floorNum,
+      leftLeaf,
+      rightLeaf,
+      lockHookPivot,
+      spiratorGroup,
+      spiratorCable,
+      upMat,
+      dnMat,
+      lanternUpMat,
+      lanternDnMat,
+      tubeMat,
+    });
   }
 
   // --- 1F Lobby Classic Mid-Century Otis "Rotodial" Half-Moon Brass Position Indicator ---
@@ -187,6 +228,9 @@ export function buildLandingFixtures(mats, { elev }) {
       const sweep = 1.35; // rad (~77 deg each side)
       needlePivot.rotation.z = sweep - sel.carriageRatio * (sweep * 2);
 
+      // Authentic 60 Hz ionized neon-orange plasma shimmer for 2040/TD74 cold-cathode trigger tubes
+      const neonShimmer = 0.84 + 0.16 * Math.sin(snap.simTime * 377.0);
+
       for (let i = 0; i < floorAssemblies.length; i += 1) {
         const fa = floorAssemblies[i];
         const isActiveFloor = fa.floorNum === sel.currentFloor && sel.isLeveled;
@@ -196,17 +240,41 @@ export function buildLandingFixtures(mats, { elev }) {
         fa.leftLeaf.position.x = -panelW / 2 - offset;
         fa.rightLeaf.position.x = panelW / 2 + offset;
 
-        // Lift Otis 6940A interlock hook when unlocked at the active floor
-        fa.lockHookPivot.rotation.z = isActiveFloor && !dState.interlockClosed ? 0.45 : 0;
+        // Strict 2-stage Otis 6940A interlock hook lift (smoothly lifts BEFORE door slides)
+        const hookLift = isActiveFloor ? (dState.lockHookLiftRatio ?? (!dState.interlockClosed ? 1 : 0)) : 0;
+        fa.lockHookPivot.rotation.z = hookLift * 0.48;
 
-        // 2040/TD74 Hall call neon-orange halo lamps + 1F internal cold-cathode tube glow
+        // φ6" Spirator closer reel winds/unwinds steel cable proportionally to landing door travel
+        fa.spiratorGroup.rotation.z = offset / spiratorR;
+        const cableLen = Math.max(0.06, 0.44 - offset * 0.65);
+        fa.spiratorCable.scale.x = cableLen;
+        fa.spiratorCable.position.x = -openW / 2 - 0.14 + cableLen / 2;
+
+        // 2040/TD74 Hall call neon-orange halo lamps + 1F internal cold-cathode tube 60 Hz flicker
         const upLit = ctrl.hallUpCalls.includes(fa.floorNum);
         const dnLit = ctrl.hallDownCalls.includes(fa.floorNum);
-        fa.upMat.emissive.setHex(upLit ? 0xff5e1a : 0x000000);
-        fa.dnMat.emissive.setHex(dnLit ? 0xff5e1a : 0x000000);
-        if (fa.tubeMat) {
-          fa.tubeMat.emissive.setHex(upLit || ctrl.carCalls.includes(1) ? 0xff5e1a : 0x000000);
+        if (upLit) {
+          fa.upMat.emissive.setRGB(1.0 * neonShimmer, 0.37 * neonShimmer, 0.1 * neonShimmer);
+        } else {
+          fa.upMat.emissive.setHex(0x000000);
         }
+        if (dnLit) {
+          fa.dnMat.emissive.setRGB(1.0 * neonShimmer, 0.37 * neonShimmer, 0.1 * neonShimmer);
+        } else {
+          fa.dnMat.emissive.setHex(0x000000);
+        }
+        if (fa.tubeMat) {
+          if (upLit || ctrl.carCalls.includes(1)) {
+            fa.tubeMat.emissive.setRGB(1.0 * neonShimmer, 0.36 * neonShimmer, 0.08 * neonShimmer);
+          } else {
+            fa.tubeMat.emissive.setHex(0x000000);
+          }
+        }
+
+        // Directional Arrival Hall Lanterns (UP green / DOWN red)
+        const lanternOn = ctrl.arrivalLanternFloor === fa.floorNum;
+        fa.lanternUpMat.emissive.setHex(lanternOn && ctrl.arrivalLanternDir >= 0 ? 0x22c55e : 0x000000);
+        fa.lanternDnMat.emissive.setHex(lanternOn && ctrl.arrivalLanternDir < 0 ? 0xef4444 : 0x000000);
       }
     },
   };

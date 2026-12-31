@@ -318,3 +318,58 @@ test('Stage 2 Hoistway/Pit/FGC Authentic Ops: Pit Stop Switch, Type B FGC wedge/
   }
   assert.equal(sawLowerL7S, true, 'Lower L7S final limit switch must trip when car travels past 1F terminal');
 });
+
+test('Stage 3 Doors/Interlock/Landings Authentic Ops: strict 2-stage 6940A unlock, 6970A motor/dashpot, safety edge reversal & arrival chimes', () => {
+  const sim = new ElevatorSimulation();
+
+  // 1. Strict 2-stage 6940A unlock: vane spreads -> hook lifts & interlock opens -> ONLY THEN panels slide
+  sim.requestDoorOpen();
+  let sawVaneBeforeHook = false;
+  let sawUnlockedZeroSlide = false;
+  let sawDashpot = false;
+  let maxMotorAngle = 0;
+
+  for (let i = 0; i < 4 * 120; i += 1) {
+    sim.stepFixed();
+    const d = sim.getSnapshot().door;
+    if (d.state === 'UNLOCKING') {
+      assert.equal(d.panelOffsetM, 0, 'Door panels must NEVER slide during UNLOCKING phase');
+      if (d.vaneSpreadRatio > 0.3 && d.lockHookLiftRatio === 0) sawVaneBeforeHook = true;
+      if (!d.interlockClosed && d.panelOffsetM === 0) sawUnlockedZeroSlide = true;
+    }
+    if (d.dashpotStrokeRatio > 0.2) sawDashpot = true;
+    if (Math.abs(d.motorShaftAngleRad) > maxMotorAngle) maxMotorAngle = Math.abs(d.motorShaftAngleRad);
+    if (d.state === 'OPEN') break;
+  }
+
+  assert.equal(sawVaneBeforeHook, true, 'Retiring cam vane must spread before 6940A hook lifts');
+  assert.equal(sawUnlockedZeroSlide, true, '6940A interlock must open before panels begin sliding');
+  assert.equal(sawDashpot, true, '6970A hydraulic oil-check dashpot must stroke during end-of-stroke cushioning');
+  assert.ok(maxMotorAngle > 10, `6970A DC door motor pulley must rotate during open cycle, got ${maxMotorAngle.toFixed(1)} rad`);
+
+  // 2. Safety edge reversal during CLOSING immediately reverses to OPENING
+  sim.requestDoorClose();
+  for (let i = 0; i < 0.8 * 120; i += 1) sim.stepFixed();
+  assert.equal(sim.getSnapshot().door.state, 'CLOSING');
+  const reversed = sim.triggerDoorSafetyEdge();
+  assert.equal(reversed, true);
+  sim.stepFixed();
+  assert.equal(sim.getSnapshot().door.state, 'OPENING', 'Safety edge must immediately reverse closing door to OPENING');
+  assert.equal(sim.getSnapshot().door.safetyEdgeTriggered, true);
+
+  // 3. Arrival lantern & chime sequence fires upon arriving at 3F (UP) and clears after door closes
+  sim.requestDoorClose();
+  for (let i = 0; i < 5 * 120; i += 1) sim.stepFixed();
+  sim.pressCarCall(3);
+  let sawArrivalAt3F = false;
+  for (let i = 0; i < 20 * 120; i += 1) {
+    sim.stepFixed();
+    const c = sim.getSnapshot().controller;
+    if (c.arrivalLanternFloor === 3 && c.arrivalChimeSeq >= 1) {
+      sawArrivalAt3F = true;
+      assert.equal(c.arrivalLanternDir, 1, 'Arriving at 3F going UP should light UP lantern (1-gong)');
+      break;
+    }
+  }
+  assert.equal(sawArrivalAt3F, true, 'Arrival lantern & mechanical hall chime must trigger on 3F arrival');
+});
