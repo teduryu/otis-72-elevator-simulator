@@ -10,6 +10,8 @@ import { G_STD, MPS_TO_FPM } from '../specs/units.js';
 
 /**
  * 1-DOF Vertical Car / Counterweight & Otis #72 Traction Mechanics.
+ * Includes 2-stage Otis #72 brake picking/holding coil model and
+ * independent governor rope velocity (clamped to zero when Type F jaws trip).
  * Strictly Three.js-independent.
  */
 export class TractionMechanics {
@@ -34,13 +36,21 @@ export class TractionMechanics {
     this.carY = this.elevations.bottomFloorY;
     this.carV = 0;
     this.carA = 0;
+
+    // 2-stage Otis #72 Brake (A-34-TM / 6912D): PICKING (full 115V) -> HOLDING (economy resistor) -> SETTING (leather dashpot) -> SET
     this.brakeOpenRatio = 0;
+    this.brakeStage = 'SET'; // 'SET' | 'PICKING' | 'HOLDING' | 'SETTING'
+    this.brakeCoilCurrentA = 0; // ~7.8 A pick, ~3.4 A hold
+    this.brakePlungerStroke = 0; // 0 = extended (shoes clamped), 1 = pulled inward (shoes lifted)
 
     this.driveSheaveAngleRad = 0;
     this.secondarySheaveAngleRad = 0;
     this.crossheadSheaveAngleRad = 0;
     this.rollerGuideAngleRad = 0;
     this.governorSheaveAngleRad = 0;
+    this.governorRopeTravelM = 0;
+    this.governorRopeV = 0;
+    this.govJawClamped = false;
     this.flyballAngleRad = 0.08;
     this.ropeTravelM = 0;
   }
@@ -61,10 +71,43 @@ export class TractionMechanics {
   /**
    * Advance mechanical state by fixed dt [s].
    */
-  step(dt, { emTorqueNm, brakeEnergized, fgcForceUpN = 0, bufferForceUpN = 0, allowBufferTravel = false }) {
-    const targetBrake = brakeEnergized ? 1 : 0;
-    const rate = brakeEnergized ? 8.5 : 14.0;
-    this.brakeOpenRatio += (targetBrake - this.brakeOpenRatio) * Math.min(1, dt * rate);
+  step(
+    dt,
+    {
+      emTorqueNm,
+      brakeEnergized,
+      fgcForceUpN = 0,
+      bufferForceUpN = 0,
+      allowBufferTravel = false,
+      govJawClamped = false,
+    }
+  ) {
+    // 1. 2-Stage Otis #72 Brake Magnet & Leather-Washer Dashpot Dynamics
+    if (brakeEnergized) {
+      if (this.brakeOpenRatio < 0.94) {
+        this.brakeStage = 'PICKING';
+        // Full 115 V picking current rapidly pulls twin iron plungers inward
+        this.brakeCoilCurrentA += (7.8 - this.brakeCoilCurrentA) * Math.min(1, dt * 18.0);
+        this.brakeOpenRatio += (1 - this.brakeOpenRatio) * Math.min(1, dt * 10.5);
+      } else {
+        this.brakeStage = 'HOLDING';
+        // Brake economy resistor cuts coil current to holding level (~3.4 A)
+        this.brakeCoilCurrentA += (3.4 - this.brakeCoilCurrentA) * Math.min(1, dt * 12.0);
+        this.brakeOpenRatio += (1 - this.brakeOpenRatio) * Math.min(1, dt * 6.0);
+      }
+    } else {
+      this.brakeCoilCurrentA += (0 - this.brakeCoilCurrentA) * Math.min(1, dt * 22.0);
+      // Leather washer dashpot damps the final 25% of shoe closure for smooth setting
+      const dropRate = this.brakeOpenRatio > 0.25 ? 15.0 : 8.5;
+      this.brakeOpenRatio += (0 - this.brakeOpenRatio) * Math.min(1, dt * dropRate);
+      if (this.brakeOpenRatio < 0.005) {
+        this.brakeOpenRatio = 0;
+        this.brakeStage = 'SET';
+      } else {
+        this.brakeStage = 'SETTING';
+      }
+    }
+    this.brakePlungerStroke = this.brakeOpenRatio;
 
     const totalCarMass = this.getTotalCarMass();
     const linearFactor = this.rDrive / this.ropingRatio;
@@ -87,6 +130,8 @@ export class TractionMechanics {
     if (fgcForceUpN > 0 && Math.abs(this.carV) < 0.04) {
       this.carV = 0;
       this.carA = 0;
+      this.govJawClamped = Boolean(govJawClamped);
+      this.governorRopeV = 0;
       return;
     }
 
@@ -94,6 +139,8 @@ export class TractionMechanics {
       if (Math.abs(driveOmega) < 0.04 && Math.abs(netTorque) <= maxBrakeTorqueNm) {
         this.carV = 0;
         this.carA = 0;
+        this.govJawClamped = Boolean(govJawClamped);
+        this.governorRopeV = 0;
         return;
       }
       const brakeSign = driveOmega !== 0 ? -Math.sign(driveOmega) : -Math.sign(netTorque);
@@ -133,9 +180,20 @@ export class TractionMechanics {
     this.secondarySheaveAngleRad += dRope / this.rSec;
     this.crossheadSheaveAngleRad += dCar / this.rCrosshead;
     this.rollerGuideAngleRad += dCar / this.rRoller;
-    this.governorSheaveAngleRad += dCar / this.rGov;
 
-    const speedFrac = Math.min(1.4, Math.abs(this.carV) / BUILDING_SPEC.ratedSpeed.value);
+    // Governor rope & Type F sheave stop immediately when mechanical jaws clamp the 3/8" rope
+    this.govJawClamped = Boolean(govJawClamped);
+    if (this.govJawClamped) {
+      this.governorRopeV += (0 - this.governorRopeV) * Math.min(1, dt * 35.0);
+      if (Math.abs(this.governorRopeV) < 0.01) this.governorRopeV = 0;
+    } else {
+      this.governorRopeV = this.carV;
+    }
+    const dGovRope = this.governorRopeV * dt;
+    this.governorRopeTravelM += dGovRope;
+    this.governorSheaveAngleRad += dGovRope / this.rGov;
+
+    const speedFrac = Math.min(1.4, Math.abs(this.governorRopeV) / BUILDING_SPEC.ratedSpeed.value);
     const targetFlyball = 0.08 + 0.54 * speedFrac * speedFrac;
     this.flyballAngleRad += (targetFlyball - this.flyballAngleRad) * Math.min(1, dt * 8);
   }
@@ -159,6 +217,9 @@ export class TractionMechanics {
       carA: this.carA,
       passengerLoadKg: this.passengerLoadKg,
       brakeOpenRatio: this.brakeOpenRatio,
+      brakeStage: this.brakeStage,
+      brakeCoilCurrentA: this.brakeCoilCurrentA,
+      brakePlungerStroke: this.brakePlungerStroke,
       driveRpm,
       secondaryRpm: secRpm,
       rollerGuideRpm: rollerRpm,
@@ -167,6 +228,9 @@ export class TractionMechanics {
       crossheadSheaveAngleRad: this.crossheadSheaveAngleRad,
       rollerGuideAngleRad: this.rollerGuideAngleRad,
       governorSheaveAngleRad: this.governorSheaveAngleRad,
+      governorRopeTravelM: this.governorRopeTravelM,
+      governorRopeV: this.governorRopeV,
+      govJawClamped: this.govJawClamped,
       flyballAngleRad: this.flyballAngleRad,
       ropeTravelM: this.ropeTravelM,
     };

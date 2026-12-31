@@ -22,7 +22,13 @@ export class ElevatorSimulation {
     this.mechanics = new TractionMechanics();
     this.safety = new SafetySystem();
 
-    this.selector.update(this.mechanics.carY);
+    this.selector.update(this.mechanics.carY, this.mechanics.carV);
+    this.controller.syncAuxiliaryRelays({
+      drive: this.drive,
+      door: this.door,
+      selector: this.selector,
+      safetyStringOpen: false,
+    });
   }
 
   pressCarCall(floor) {
@@ -72,7 +78,7 @@ export class ElevatorSimulation {
     this.mechanics.carV = 0;
     this.drive.mgState = 'DELTA_RUN';
     this.drive.mgRpm = 1800;
-    this.selector.update(this.mechanics.carY);
+    this.selector.update(this.mechanics.carY, this.mechanics.carV);
   }
 
   startBufferTest() {
@@ -92,7 +98,7 @@ export class ElevatorSimulation {
     this.mechanics.carV = 0;
     this.drive.mgState = 'DELTA_RUN';
     this.drive.mgRpm = 1800;
-    this.selector.update(this.mechanics.carY);
+    this.selector.update(this.mechanics.carY, this.mechanics.carV);
   }
 
   setInspectionMode(enabled) {
@@ -124,7 +130,7 @@ export class ElevatorSimulation {
       this.mechanics.carY = this.selector.bottomFloorY;
       this.mechanics.carV = 0;
     }
-    this.selector.update(this.mechanics.carY);
+    this.selector.update(this.mechanics.carY, this.mechanics.carV);
   }
 
   /**
@@ -133,8 +139,8 @@ export class ElevatorSimulation {
   stepFixed(dt = this.fixedDt) {
     this.simTime += dt;
 
-    // 1. Update 6850BJ selector from current car Y
-    this.selector.update(this.mechanics.carY);
+    // 1. Update 6850BJ selector from current car Y and velocity
+    this.selector.update(this.mechanics.carY, this.mechanics.carV);
 
     // 2. Step Safety System (Type F Governor, Type B FGC, Otis 2220 Oil Buffer)
     const safetyOut = this.safety.step(dt, {
@@ -236,16 +242,25 @@ export class ElevatorSimulation {
       driveOmegaRadS: this.mechanics.getDriveOmegaRadS(),
     });
 
-    // 6. Step mechanical plant (#72 torque + brake + FGC clamp + Otis 2220 oil buffer)
+    // 6. Step mechanical plant (#72 torque + 2-stage brake + FGC clamp + Otis 2220 oil buffer + governor rope clamp)
     this.mechanics.step(dt, {
       emTorqueNm: this.drive.getElectromagneticTorque(),
       brakeEnergized,
       fgcForceUpN: safetyOut.fgcForceUpN,
       bufferForceUpN: safetyOut.bufferForceUpN,
       allowBufferTravel: this.safety.testMode === 'BUFFER_TEST',
+      govJawClamped: this.safety.govMechanicalTripped,
     });
 
-    this.selector.update(this.mechanics.carY);
+    this.selector.update(this.mechanics.carY, this.mechanics.carV);
+
+    // 7. Sync lower-panel auxiliary 69UA relays (Y, DELTA, DO, DC, LU, LD, SF, DL, OL)
+    this.controller.syncAuxiliaryRelays({
+      drive: this.drive,
+      door: this.door,
+      selector: this.selector,
+      safetyStringOpen: safetyOut.safetyStringOpen,
+    });
   }
 
   update(frameDt) {

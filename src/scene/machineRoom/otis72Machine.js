@@ -6,6 +6,12 @@ import { createGroovedSheaveGeometry, createHelicalSpringGeometry } from './mate
  * High-detail L2/L3 3D Builder for the 1945–1979 Otis #72 Machine
  * (SPL 06-6912E, GA 199-TM / 6912E, Brake A-34-TM / 6912D) + φ28 in Secondary Sheave.
  *
+ * Stage 1 Authentic Operation:
+ * - Twin iron brake magnet plungers stroke inward & leather washers compress on 2-stage picking/holding
+ * - Lower brake springs compress dynamically against bedplate stops
+ * - 6 discrete reaction-type carbon brush (240F25) commutator sparks modulated by armature current & regen
+ * - 115 V AC cooling blower impeller rotates whenever MG set is active
+ *
  * Local machine origin sits on the Machine Room floor (mrY) at (0, mrY, -0.2).
  * Main armature shaft runs along the X axis at Y = bedplateHeight + shaftCenterHeightAboveBedplate.
  */
@@ -129,7 +135,7 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
   nameplate.position.set(0, 0.04, statorR + 0.008);
   statorGroup.add(nameplate);
 
-  // 115 V AC Squirrel-Cage Cooling Blower (SPL 06-6912E p.16: 6091P7)
+  // 115 V AC Squirrel-Cage Cooling Blower (SPL 06-6912E p.16: 6091P7) with live rotating impeller
   const blowerGroup = new THREE.Group();
   blowerGroup.position.set(-0.08, statorR + 0.16, -0.18);
   const blowerScroll = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.14, 20), mats.otisGreenDark);
@@ -142,6 +148,15 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
   const blowerDuct = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.16, 0.12), mats.darkSteel);
   blowerDuct.position.set(0.06, -0.11, 0.02);
   blowerGroup.add(blowerDuct);
+
+  const blowerImpeller = new THREE.Group();
+  blowerImpeller.position.set(0, 0, 0.075);
+  for (let b = 0; b < 6; b += 1) {
+    const vane = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.02, 0.008), mats.machinedSteel);
+    vane.rotation.z = (b / 6) * Math.PI;
+    blowerImpeller.add(vane);
+  }
+  blowerGroup.add(blowerImpeller);
   statorGroup.add(blowerGroup);
 
   machineGroup.add(statorGroup);
@@ -202,7 +217,7 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
   brakeWeb.position.x = brakeX;
   rotorGroup.add(brakeWeb);
 
-  // --- 5. Stationary Reaction-Type Carbon Brush Rigging (SPL 06-6912E p.5: 240F25) ---
+  // --- 5. Stationary Reaction-Type Carbon Brush Rigging (SPL 06-6912E p.5: 240F25) + Discrete Sparks ---
   const brushRig = new THREE.Group();
   brushRig.position.set(0.69, shaftY, 0);
   const rockerRing = new THREE.Mesh(new THREE.TorusGeometry(commR + 0.12, 0.022, 10, 32), mats.castIron);
@@ -211,6 +226,8 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
 
   const brushW = MACHINE_72_SPEC.brushWidth.value; // 5/8 in
   const brushL = MACHINE_72_SPEC.brushLength.value; // 1-1/2 in
+  const brushSparks = [];
+  const sparkGeo = new THREE.SphereGeometry(0.011, 8, 8);
   for (let b = 0; b < 6; b += 1) {
     const ang = (b / 6) * Math.PI * 2;
     const holder = new THREE.Group();
@@ -228,6 +245,16 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
     const carbon = new THREE.Mesh(new THREE.BoxGeometry(brushL, 0.04, brushW), mats.carbonBrush);
     carbon.position.set(0, commR + 0.016, 0);
     holder.add(carbon);
+
+    const sMat = new THREE.MeshBasicMaterial({
+      color: 0xa5f3fc,
+      transparent: true,
+      opacity: 0,
+    });
+    const sparkMesh = new THREE.Mesh(sparkGeo, sMat);
+    sparkMesh.position.set((b % 2 === 0 ? 1 : -1) * 0.02, commR + 0.002, 0.012);
+    holder.add(sparkMesh);
+    brushSparks.push({ mesh: sparkMesh, mat: sMat, phase: b * 1.37 });
 
     brushRig.add(holder);
   }
@@ -248,13 +275,30 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
   magnetHousing.position.set(0, brakeR + 0.19, 0);
   brakeAsm.add(magnetHousing);
 
+  // Twin magnetic iron plungers + leather damper washers
   const washerR = MACHINE_72_SPEC.magnetLeatherWasherOD.value / 2;
+  const leatherWashers = [];
+  const brakePlungers = [];
   for (const sz of [-1, 1]) {
     const washer = new THREE.Mesh(new THREE.CylinderGeometry(washerR, washerR, 0.018, 20), mats.leatherWasher);
     washer.rotation.x = Math.PI / 2;
     washer.position.set(0, brakeR + 0.19, sz * 0.15);
     brakeAsm.add(washer);
+    leatherWashers.push({ mesh: washer, sz });
+
+    const plunger = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.14, 18), mats.machinedSteel);
+    plunger.rotation.x = Math.PI / 2;
+    plunger.position.set(0, brakeR + 0.19, sz * 0.22);
+    brakeAsm.add(plunger);
+    brakePlungers.push({ mesh: plunger, sz });
   }
+
+  // Brake picking/holding coil status indicator collar
+  const brakeCoilMat = new THREE.MeshStandardMaterial({ color: 0x3b2a1e, emissive: 0x000000, roughness: 0.4 });
+  const brakeCoilBand = new THREE.Mesh(new THREE.CylinderGeometry(0.149, 0.149, 0.04, 24), brakeCoilMat);
+  brakeCoilBand.rotation.x = Math.PI / 2;
+  brakeCoilBand.position.set(0, brakeR + 0.19, 0);
+  brakeAsm.add(brakeCoilBand);
 
   const mainSpringGeo = createHelicalSpringGeometry(
     MACHINE_72_SPEC.mainBrakeSpringOD.value / 2,
@@ -280,8 +324,6 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
     shape.closePath();
     const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.19, bevelEnabled: false, curveSegments: 18 });
     geo.translate(0, 0, -0.095);
-    // Shape lies in XY (angle 0 along +X); rotate +PI/2 around Y so +X -> -Z, then flip if needed:
-    // Simpler: map (x=cos(a), y=sin(a)) -> Z=cos(a), Y=sin(a) via rotateY(-PI/2)
     geo.rotateY(-Math.PI / 2);
     return new THREE.Mesh(geo, shoeMat);
   }
@@ -293,6 +335,7 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
     6
   );
   const brakeArmPivots = {};
+  const lowerSprings = [];
   for (const [side, sz] of [['left', 1], ['right', -1]]) {
     const pivot = new THREE.Group();
     pivot.position.set(0, -brakeR - 0.1, sz * 0.24);
@@ -301,7 +344,6 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
     arm.position.set(0, brakeR + 0.2, sz * 0.14);
     pivot.add(arm);
 
-    // Shoe pivot boss bridging cast-iron arm (z = sz*0.38) to shoe outer rim (z = sz*0.349)
     const shoeBoss = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 0.07), mats.otisGreenDark);
     shoeBoss.position.set(0, brakeR + 0.1, sz * 0.11);
     pivot.add(shoeBoss);
@@ -314,6 +356,7 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
     lSpring.rotation.x = Math.PI / 2;
     lSpring.position.set(0, 0.05, sz * 0.2);
     pivot.add(lSpring);
+    lowerSprings.push(lSpring);
 
     brakeAsm.add(pivot);
     brakeArmPivots[side] = pivot;
@@ -353,6 +396,9 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
   }
   secAssembly.add(secSheaveGroup);
 
+  let blowerAngle = 0;
+  let lastSimTime = 0;
+
   return {
     root,
     driveWorldPos: new THREE.Vector3(driveX, mrY + shaftY, -0.2),
@@ -360,28 +406,75 @@ export function buildOtis72Machine(mats, { mrY, secY }) {
     secWorldPos: new THREE.Vector3(secWorldX, secY, secWorldZ),
     secRadius: secR,
     update(snap) {
+      const dt = Math.max(0, Math.min(0.1, snap.simTime - lastSimTime));
+      lastSimTime = snap.simTime;
       const m = snap.mechanics;
       const drv = snap.drive;
 
       rotorGroup.rotation.x = m.driveSheaveAngleRad;
       secSheaveGroup.rotation.x = m.secondarySheaveAngleRad;
 
-      const openAngle = m.brakeOpenRatio * 0.062;
+      // 2-stage brake arm opening, main spring & lower spring compression, plunger stroke & leather washer damping
+      const openRatio = m.brakeOpenRatio;
+      const stroke = m.brakePlungerStroke ?? openRatio;
+      const openAngle = openRatio * 0.062;
       brakeArmPivots.left.rotation.x = openAngle;
       brakeArmPivots.right.rotation.x = -openAngle;
-      mainBrakeSpring.scale.y = 1 - m.brakeOpenRatio * 0.08;
+      mainBrakeSpring.scale.y = 1 - openRatio * 0.1;
+
+      for (let i = 0; i < lowerSprings.length; i += 1) {
+        lowerSprings[i].scale.y = 1 - openRatio * 0.16;
+      }
+      for (let i = 0; i < brakePlungers.length; i += 1) {
+        const p = brakePlungers[i];
+        p.mesh.position.z = p.sz * (0.22 - stroke * 0.036);
+      }
+      for (let i = 0; i < leatherWashers.length; i += 1) {
+        const w = leatherWashers[i];
+        w.mesh.scale.y = 1 - stroke * 0.16;
+      }
+
+      // Subtle warm glow on brake magnet coil collar during full picking vs economy holding
+      if (m.brakeStage === 'PICKING') {
+        brakeCoilMat.emissive.setHex(0xb45309);
+      } else if (m.brakeStage === 'HOLDING') {
+        brakeCoilMat.emissive.setHex(0x451a03);
+      } else {
+        brakeCoilMat.emissive.setHex(0x000000);
+      }
 
       for (let i = 0; i < oilChains.length; i += 1) {
         oilChains[i].rotation.x = m.driveSheaveAngleRad * 0.35;
       }
 
-      // Subtle blue-white commutator sparking under high armature load (> 95 A)
+      // 115 V AC squirrel-cage cooling blower spins whenever MG set is running
+      if (drv.mgState !== 'OFF') {
+        blowerAngle += dt * 42.0;
+        blowerImpeller.rotation.z = blowerAngle;
+      }
+
+      // Discrete reaction-type carbon brush commutator sparking under load (> 65 A) & regeneration
       const absA = Math.abs(drv.armatureCurrentA);
-      if (absA > 95 && Math.abs(m.driveRpm) > 5) {
+      const spinning = Math.abs(m.driveRpm) > 4;
+      if (absA > 65 && spinning) {
+        const loadFrac = Math.min(1, (absA - 65) / 185);
         const flicker = 0.5 + 0.5 * Math.sin(snap.simTime * 87.3);
-        commSparkLight.intensity = ((absA - 95) / 160) * 4.5 * flicker;
+        commSparkLight.color.setHex(drv.isRegenerating ? 0x67e8f9 : 0x93c5fd);
+        commSparkLight.intensity = loadFrac * 4.8 * flicker;
+
+        for (let i = 0; i < brushSparks.length; i += 1) {
+          const sp = brushSparks[i];
+          const pulse = Math.sin(snap.simTime * 113.0 + sp.phase) * Math.sin(snap.simTime * 47.0 + sp.phase * 2.1);
+          const vis = Math.max(0, pulse) * loadFrac;
+          sp.mat.color.setHex(drv.isRegenerating ? 0x67e8f9 : 0xe0f2fe);
+          sp.mat.opacity = vis * 0.95;
+          sp.mesh.scale.setScalar(0.45 + vis * 1.35);
+        }
       } else {
         commSparkLight.intensity = 0;
+        for (let i = 0; i < brushSparks.length; i += 1) {
+          brushSparks[i].mat.opacity = 0;
+        }
       }
     },
   };
