@@ -4,6 +4,7 @@ import { TelemetryHud } from './ui/telemetryHud.js';
 import { ElevatorAudioEngine } from './audio/elevatorAudio.js';
 import { GuidedTourController } from './scene/guidedTour.js';
 import { SpecLedgerModal } from './ui/specLedgerModal.js';
+import { dispatchInteractiveAction, formatInteractiveLabel } from './ui/interactionDispatcher.js';
 
 const viewport = document.getElementById('viewport');
 const sim = new ElevatorSimulation();
@@ -24,6 +25,48 @@ const tour = new GuidedTourController({
 });
 
 hud = new TelemetryHud(sim, sceneView, audio, tour, specModal);
+
+// Stage 4: Direct 3D Raycast Interaction Toast & Desktop Hover Tooltip
+const toastEl = document.getElementById('interaction-toast');
+const hoverEl = document.getElementById('hover-tooltip');
+let toastTimer = null;
+
+function showInteractionToast(message, tone = 'ok') {
+  if (!toastEl || !message) return;
+  toastEl.textContent = message;
+  toastEl.classList.remove('hidden', 'tone-ok', 'tone-warn', 'tone-alert');
+  toastEl.classList.add(`tone-${tone}`);
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    toastEl.classList.add('hidden');
+  }, 2200);
+}
+
+sceneView.setInteractionCallbacks({
+  onInteract: (payload, phase) => {
+    const result = dispatchInteractiveAction(sim, payload, phase);
+    if (result.handled && result.message) {
+      showInteractionToast(result.message, result.tone);
+    }
+  },
+  onHover: (payload, clientX, clientY) => {
+    if (!hoverEl) return;
+    if (!payload) {
+      hoverEl.classList.add('hidden');
+      return;
+    }
+    const label = formatInteractiveLabel(payload);
+    if (!label) {
+      hoverEl.classList.add('hidden');
+      return;
+    }
+    hoverEl.textContent = label;
+    hoverEl.classList.remove('hidden');
+    const tipW = hoverEl.offsetWidth || 260;
+    hoverEl.style.left = `${Math.min(window.innerWidth - tipW - 20, Math.max(12, clientX))}px`;
+    hoverEl.style.top = `${Math.max(40, clientY)}px`;
+  },
+});
 
 let lastTs = performance.now();
 
