@@ -49,6 +49,10 @@ export class ElevatorSimulation {
     this.controller.eStop = Boolean(active);
   }
 
+  setPitStopSwitch(open) {
+    this.safety.pitStopOpen = Boolean(open);
+  }
+
   requestDoorOpen() {
     if (this.safety.testMode === 'NORMAL' && this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.05) {
       this.door.requestOpen();
@@ -142,7 +146,7 @@ export class ElevatorSimulation {
     // 1. Update 6850BJ selector from current car Y and velocity
     this.selector.update(this.mechanics.carY, this.mechanics.carV);
 
-    // 2. Step Safety System (Type F Governor, Type B FGC, Otis 2220 Oil Buffer)
+    // 2. Step Safety System (Type F Governor, Type B FGC, L7S Limits, Pit Stop Switch, Otis 2220 Buffer)
     const safetyOut = this.safety.step(dt, {
       carY: this.mechanics.carY,
       carV: this.mechanics.carV,
@@ -162,6 +166,9 @@ export class ElevatorSimulation {
         this.controller.setRelaysIdle(false);
         this.controller.phase = 'SAFETY_TRIP';
       } else {
+        if (this.controller.phase === 'SAFETY_TRIP') {
+          this.controller.phase = 'IDLE';
+        }
         this.controller.step(dt, {
           carY: this.mechanics.carY,
           carV: this.mechanics.carV,
@@ -176,12 +183,10 @@ export class ElevatorSimulation {
       suicideClosed = this.controller.relays.SUICIDE;
       mgRunCmd = this.controller.relays.MG;
     } else if (this.safety.testMode === 'OVERSPEED_TEST') {
-      // Simulate runaway overspeed descent until Type F governor trips electrical (563) & mechanical FGC (600 fpm)
       mgRunCmd = true;
       const tripped = this.safety.govMechanicalTripped;
       dir = tripped ? 0 : -1;
       targetVoltageRatio = tripped ? 0 : 1.25;
-      // Hold machine brake open during ASME Type B FGC test so the rail safety clamps alone arrest the car
       brakeEnergized = true;
       suicideClosed = tripped;
       this.controller.relays.MG = true;
@@ -192,7 +197,6 @@ export class ElevatorSimulation {
       this.controller.relays.SUICIDE = suicideClosed;
       this.controller.phase = tripped ? 'FGC_CLAMPED' : 'OVERSPEED_RUNAWAY';
     } else if (this.safety.testMode === 'BUFFER_TEST') {
-      // Drive car downward into pit Otis 2220 oil buffer until buffer switch trips
       mgRunCmd = true;
       const hit = this.safety.bufferSwitchTripped;
       dir = hit ? 0 : -1;
@@ -207,15 +211,18 @@ export class ElevatorSimulation {
       this.controller.relays.SUICIDE = suicideClosed;
       this.controller.phase = hit ? 'BUFFER_STRUCK' : 'BUFFER_APPROACH';
     } else if (this.safety.testMode === 'INSPECTION') {
-      // Top-of-Car low-speed Inspection Mode (~75 fpm = 15% of 500 fpm)
-      mgRunCmd = true;
-      const insDir = this.door.interlockClosed && !this.controller.eStop ? this.safety.insCmdDir : 0;
+      // Top-of-Car low-speed Inspection Mode (~75 fpm) gated by door interlock, E-Stop & Pit Stop Switch
+      mgRunCmd = !this.safety.pitStopOpen;
+      const insDir =
+        this.door.interlockClosed && !this.controller.eStop && !this.safety.pitStopOpen
+          ? this.safety.insCmdDir
+          : 0;
       const canRun = insDir !== 0 && this.drive.mgState === 'DELTA_RUN';
       dir = canRun ? insDir : 0;
       targetVoltageRatio = canRun ? 0.16 : 0;
       brakeEnergized = canRun;
       suicideClosed = !canRun;
-      this.controller.relays.MG = true;
+      this.controller.relays.MG = mgRunCmd;
       this.controller.relays.UP = canRun && insDir > 0;
       this.controller.relays.DOWN = canRun && insDir < 0;
       this.controller.relays.BK = brakeEnergized;

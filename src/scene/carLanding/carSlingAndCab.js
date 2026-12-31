@@ -43,6 +43,13 @@ function drawIeeDisplay({ ctx, tex }, floor, dir) {
 /**
  * High-Detail Car Sling, 4x Otis 6261C 3-Wheel Roller Guides, Type B FGC (30 Simplex) Safety,
  * Mid-Century Passenger Cab, Car-Top Inspection Box, and In-Cab 2040/TD74 COP + IEE Indicator.
+ *
+ * Stage 2 Authentic Operation:
+ * - Type B FGC syncShaft rotates, twin machined-steel wedges physically clamp T140-1/B rails,
+ *   FGC compression springs compress, and rail-friction sparks fly during sliding arrest
+ * - 4x Otis 6261C spring-loaded roller arms articulate over 5.0 m ISO guide rail joints
+ * - Anti-vibration rubber isolation pads compress & cab settles under passenger load
+ * - Car-Top Inspection Box RUN/INS toggle, mushroom STOP, and UP/DOWN buttons visibly actuate
  */
 export function buildCarSlingAndCab(mats, { elev }) {
   const cabSpec = CAR_LANDING_SPEC.cab;
@@ -59,7 +66,7 @@ export function buildCarSlingAndCab(mats, { elev }) {
   root.name = 'CarSlingAndCabAssembly';
   root.position.set(0, elev.bottomFloorY, 0);
 
-  // --- 1. Structural Car Sling (Crosshead, Stiles, Anti-Vibration Platform, Safety Plank) ---
+  // --- 1. Structural Car Sling (Crosshead, Stiles, Anti-Vibration Pads, Safety Plank) ---
   const slingW = w + 0.22;
   const crosshead = new THREE.Mesh(new THREE.BoxGeometry(slingW, 0.2, 0.3), mats.otisGreenDark);
   crosshead.position.y = h + 0.16;
@@ -81,17 +88,24 @@ export function buildCarSlingAndCab(mats, { elev }) {
   strikerPlate.position.y = -0.35;
   root.add(strikerPlate);
 
-  // Anti-vibration rubber isolation pads + subfloor platform
+  // Anti-vibration rubber isolation pads (compress dynamically with passengerLoadKg)
+  const isolationPads = [];
   for (const sx of [-0.75, 0.75]) {
     for (const sz of [-0.55, 0.55]) {
       const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.06, 12), mats.carbonBrush);
       pad.position.set(sx, -0.08, sz);
       root.add(pad);
+      isolationPads.push(pad);
     }
   }
+
+  // Isolated cab platform & enclosure group (settles subtly onto isolation pads under passenger load)
+  const cabBodyGroup = new THREE.Group();
+  root.add(cabBodyGroup);
+
   const platform = new THREE.Mesh(new THREE.BoxGeometry(w + 0.08, 0.07, d + 0.08), mats.darkSteel);
   platform.position.y = -0.035;
-  root.add(platform);
+  cabBodyGroup.add(platform);
 
   // --- 2. 2:1 Crosshead Traction Sheave (φ24 in) with Rope Guard ---
   const rCross = cabSpec.crossheadSheaveDiameterEst.value / 2; // 0.305 m
@@ -114,13 +128,14 @@ export function buildCarSlingAndCab(mats, { elev }) {
     root.add(cheek);
   }
 
-  // --- 3. 4x Otis Type 6261C 3-Wheel Roller Guides (φ7-7/8 in OD) on ISO T140-1/B Rails ---
+  // --- 3. 4x Otis Type 6261C 3-Wheel Spring-Loaded Roller Guides (φ7-7/8 in OD) on ISO T140-1/B Rails ---
   const rWheel = rgSpec.wheelDiameterUS.value / 2; // 0.100 m
   const railTipX = BUILDING_SPEC.hoistwayWidthX.value / 2 - 0.08 - SAFETY_HOISTWAY_SPEC.guideRails.carRail.height.value;
   const rollerWheels = [];
+  const rollerArmPivots = [];
 
   for (const sx of [-1, 1]) {
-    for (const sy of [h + 0.26, -0.22]) {
+    for (const [syIdx, sy] of [[0, h + 0.26], [1, -0.22]]) {
       const rg = new THREE.Group();
       rg.position.set(sx * (railTipX - 0.03), sy, 0);
 
@@ -128,13 +143,24 @@ export function buildCarSlingAndCab(mats, { elev }) {
       const base = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.36), mats.otisGreen);
       rg.add(base);
 
+      // Spring-loaded rocker sub-assembly that articulates slightly over 5.0 m ISO rail joints
+      const armPivot = new THREE.Group();
+      rg.add(armPivot);
+      rollerArmPivots.push({ pivot: armPivot, sx, phase: syIdx === 0 ? 1 : -0.8 });
+
+      // Visible return spring cylinder on face arm
+      const springPost = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.08, 8), mats.brass);
+      springPost.rotation.z = Math.PI / 2;
+      springPost.position.set(-sx * 0.04, 0.06, 0.06);
+      armPivot.add(springPost);
+
       // 1 Face Roller Wheel (rolls along rail nose edge)
       const faceWheel = new THREE.Mesh(new THREE.CylinderGeometry(rWheel, rWheel, 0.036, 20), mats.carbonBrush);
       faceWheel.rotation.x = Math.PI / 2;
       faceWheel.position.set(-sx * (rWheel - 0.02), 0.06, 0);
       const faceHub = new THREE.Mesh(new THREE.CylinderGeometry(rWheel * 0.55, rWheel * 0.55, 0.04, 14), mats.machinedSteel);
       faceWheel.add(faceHub);
-      rg.add(faceWheel);
+      armPivot.add(faceWheel);
       rollerWheels.push({ mesh: faceWheel, axis: 'z', sign: sx });
 
       // 2 Side Roller Wheels (clamping ±Z sides of the 19 mm machined rail blade)
@@ -144,7 +170,7 @@ export function buildCarSlingAndCab(mats, { elev }) {
         sideWheel.position.set(sx * 0.04, 0.06, sz * (rWheel * 0.92 + 0.012));
         const sHub = new THREE.Mesh(new THREE.CylinderGeometry(rWheel * 0.48, rWheel * 0.48, 0.036, 14), mats.machinedSteel);
         sideWheel.add(sHub);
-        rg.add(sideWheel);
+        armPivot.add(sideWheel);
         rollerWheels.push({ mesh: sideWheel, axis: 'x', sign: sz });
       }
 
@@ -156,15 +182,54 @@ export function buildCarSlingAndCab(mats, { elev }) {
   const fgcGroup = new THREE.Group();
   fgcGroup.position.y = -0.34;
   const fgcMat = mats.redSafety.clone();
+  const fgcWedges = [];
+  const fgcSprings = [];
+  const fgcSparks = [];
+  const fgcSparkGeo = new THREE.SphereGeometry(0.022, 8, 8);
+
   for (const sx of [-1, 1]) {
-    const clampBlock = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.2, 0.28), fgcMat);
-    clampBlock.position.set(sx * (railTipX - 0.02), 0, 0);
+    const housingX = sx * (railTipX - 0.02);
+    const clampBlock = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.28), fgcMat);
+    clampBlock.position.set(housingX, 0, 0);
     fgcGroup.add(clampBlock);
+
+    // Twin opposing machined-steel wedge jaws (±Z around the 19 mm rail blade)
+    for (const sz of [-1, 1]) {
+      const wedge = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.12, 0.045), mats.machinedSteel);
+      wedge.position.set(sx * (railTipX + 0.03), -0.04, sz * 0.055);
+      fgcGroup.add(wedge);
+      fgcWedges.push({ mesh: wedge, sz });
+    }
+
+    // FGC flexible leaf/coil compression spring pack on outer side of jaw housing
+    const fgcSpring = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.026, 0.14, 10), mats.brass);
+    fgcSpring.rotation.x = Math.PI / 2;
+    fgcSpring.position.set(housingX - sx * 0.06, -0.02, 0);
+    fgcGroup.add(fgcSpring);
+    fgcSprings.push(fgcSpring);
+
+    // Rail-friction sparks emitted while FGC wedges slide on ISO T140-1/B rail blade
+    const spMat = new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0 });
+    const sp = new THREE.Mesh(fgcSparkGeo, spMat);
+    sp.position.set(sx * (railTipX + 0.04), 0.06, 0);
+    fgcGroup.add(sp);
+    fgcSparks.push({ mesh: sp, mat: spMat, phase: sx > 0 ? 0.5 : 2.1 });
   }
+
+  // Rotating Type B FGC synchronization shaft + safety drum pulled by governor rope
+  const syncShaftGroup = new THREE.Group();
+  syncShaftGroup.position.set(0, -0.02, -0.14);
   const syncShaft = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, railTipX * 2, 12), mats.machinedSteel);
   syncShaft.rotation.z = Math.PI / 2;
-  syncShaft.position.set(0, -0.02, -0.14);
-  fgcGroup.add(syncShaft);
+  syncShaftGroup.add(syncShaft);
+  const safetyDrum = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.14, 18), mats.castIron);
+  safetyDrum.rotation.z = Math.PI / 2;
+  safetyDrum.position.x = -railTipX * 0.55;
+  syncShaftGroup.add(safetyDrum);
+  const drumMarker = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.022, 0.022), mats.brass);
+  drumMarker.position.set(-railTipX * 0.55, 0.065, 0);
+  syncShaftGroup.add(drumMarker);
+  fgcGroup.add(syncShaftGroup);
   root.add(fgcGroup);
 
   // --- 5. Mid-Century Passenger Cab Enclosure (Warm Walnut/Bronze + Cutaway Side) ---
@@ -184,17 +249,16 @@ export function buildCarSlingAndCab(mats, { elev }) {
 
   const cabFloor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.02, d), floorTileMat);
   cabFloor.position.y = 0.01;
-  root.add(cabFloor);
+  cabBodyGroup.add(cabFloor);
 
   const rearWall = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.04), wallWoodMat);
   rearWall.position.set(0, h / 2, -d / 2);
-  root.add(rearWall);
+  cabBodyGroup.add(rearWall);
 
   const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.04, h, d), wallWoodMat);
   leftWall.position.set(-w / 2, h / 2, 0);
-  root.add(leftWall);
+  cabBodyGroup.add(leftWall);
 
-  // Translucent cutaway right wall (+X) so user can inspect interior COP & riders
   const rightWallMat = new THREE.MeshStandardMaterial({
     color: 0x9aa8b8,
     transparent: true,
@@ -203,37 +267,34 @@ export function buildCarSlingAndCab(mats, { elev }) {
   });
   const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.03, h, d), rightWallMat);
   rightWall.position.set(w / 2, h / 2, 0);
-  root.add(rightWall);
+  cabBodyGroup.add(rightWall);
 
-  // Brushed bronze handrails inside cab
   const rearRail = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, w - 0.16, 12), mats.brass);
   rearRail.rotation.z = Math.PI / 2;
   rearRail.position.set(0, 0.92, -d / 2 + 0.07);
-  root.add(rearRail);
+  cabBodyGroup.add(rearRail);
 
-  // Front Stainless Steel Return Panels flanking the 42" doorway
   const returnW = (w - doorW) / 2;
   for (const sx of [-1, 1]) {
     const ret = new THREE.Mesh(new THREE.BoxGeometry(returnW, h, 0.05), stainlessMat);
     ret.position.set(sx * (doorW / 2 + returnW / 2), h / 2, d / 2 - 0.02);
-    root.add(ret);
+    cabBodyGroup.add(ret);
   }
   const transom = new THREE.Mesh(new THREE.BoxGeometry(doorW, h - doorH, 0.05), stainlessMat);
   transom.position.set(0, doorH + (h - doorH) / 2, d / 2 - 0.02);
-  root.add(transom);
+  cabBodyGroup.add(transom);
 
-  // Illuminated ceiling diffuser panel & warm interior light
   const ceiling = new THREE.Mesh(
     new THREE.BoxGeometry(w, 0.05, d),
     new THREE.MeshStandardMaterial({ color: 0xfff5e0, emissive: 0x4a3d28, roughness: 0.5 })
   );
   ceiling.position.y = h + 0.025;
-  root.add(ceiling);
+  cabBodyGroup.add(ceiling);
 
   // --- 6. In-Cab Otis 2040/TD74 Electronic Touch COP & IEE Projectional Floor Indicator ---
   const copPanel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.96, 0.025), mats.brass);
   copPanel.position.set(doorW / 2 + returnW * 0.5, 1.32, d / 2 - 0.055);
-  root.add(copPanel);
+  cabBodyGroup.add(copPanel);
 
   const copButtonMats = new Map();
   const floors = BUILDING_SPEC.floors.value;
@@ -247,17 +308,18 @@ export function buildCarSlingAndCab(mats, { elev }) {
       roughness: 0.35,
     });
     const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.016, 12), btnMat);
+    btn.name = `COP_Btn_${f}`;
+    btn.userData = { interactiveType: 'carCall', floor: f };
     btn.rotation.x = Math.PI / 2;
     btn.position.set(
       doorW / 2 + returnW * 0.5 + (col === 0 ? -0.045 : 0.045),
       1.02 + row * 0.13,
       d / 2 - 0.07
     );
-    root.add(btn);
+    cabBodyGroup.add(btn);
     copButtonMats.set(f, btnMat);
   }
 
-  // IEE Projectional Floor Indicator above cab doorway (facing into cab)
   const iee = createIeeDisplayCanvas();
   drawIeeDisplay(iee, 1, 0);
   const ieeScreen = new THREE.Mesh(
@@ -266,19 +328,51 @@ export function buildCarSlingAndCab(mats, { elev }) {
   );
   ieeScreen.rotation.y = Math.PI;
   ieeScreen.position.set(0, doorH + 0.15, d / 2 - 0.052);
-  root.add(ieeScreen);
+  cabBodyGroup.add(ieeScreen);
 
-  // --- 7. Car-Top Inspection Station (TOC Box: RUN/STOP/INS + UP/DOWN) ---
+  // --- 7. Car-Top Inspection Station (TOC Box: Live RUN/INS Toggle, Mushroom STOP, UP/DOWN Buttons) ---
   const tocBox = new THREE.Group();
+  tocBox.name = 'TOC_InspectionBox';
   tocBox.position.set(-0.62, h + 0.24, 0.42);
   const tocBody = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.24, 0.12), mats.castIron);
   tocBox.add(tocBody);
-  const tocStop = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.03, 12), mats.redSafety);
+
+  const tocStopMat = mats.redSafety.clone();
+  const tocStop = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.032, 12), tocStopMat);
+  tocStop.name = 'TOC_Stop';
+  tocStop.userData = { interactiveType: 'eStop' };
   tocStop.rotation.x = Math.PI / 2;
-  tocStop.position.set(0, 0.05, 0.068);
+  tocStop.position.set(0, 0.065, 0.072);
   tocBox.add(tocStop);
-  const tocGuard = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.08, 0.04), mats.hazardStripe);
-  tocGuard.position.set(0, -0.04, 0.068);
+
+  // RUN / INS rotary toggle switch
+  const tocTogglePivot = new THREE.Group();
+  tocTogglePivot.position.set(-0.045, -0.01, 0.065);
+  const tocToggle = new THREE.Mesh(new THREE.BoxGeometry(0.016, 0.052, 0.024), mats.brass);
+  tocToggle.name = 'TOC_Toggle';
+  tocToggle.userData = { interactiveType: 'insToggle' };
+  tocTogglePivot.add(tocToggle);
+  tocBox.add(tocTogglePivot);
+
+  // UP / DOWN momentary inspection pushbuttons
+  const tocUpMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x000000, roughness: 0.4 });
+  const tocUp = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.022, 10), tocUpMat);
+  tocUp.name = 'TOC_Up';
+  tocUp.userData = { interactiveType: 'insUp' };
+  tocUp.rotation.x = Math.PI / 2;
+  tocUp.position.set(0.042, 0.005, 0.068);
+  tocBox.add(tocUp);
+
+  const tocDnMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, emissive: 0x000000, roughness: 0.4 });
+  const tocDn = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.022, 10), tocDnMat);
+  tocDn.name = 'TOC_Down';
+  tocDn.userData = { interactiveType: 'insDown' };
+  tocDn.rotation.x = Math.PI / 2;
+  tocDn.position.set(0.042, -0.048, 0.068);
+  tocBox.add(tocDn);
+
+  const tocGuard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.025, 0.03), mats.hazardStripe);
+  tocGuard.position.set(0, -0.095, 0.068);
   tocBox.add(tocGuard);
   root.add(tocBox);
 
@@ -291,16 +385,55 @@ export function buildCarSlingAndCab(mats, { elev }) {
       const m = snap.mechanics;
       const sel = snap.selector;
       const ctrl = snap.controller;
+      const saf = snap.safety;
 
       root.position.y = m.carY;
       crossheadSheave.rotation.x = m.crossheadSheaveAngleRad;
 
-      // Highlight Type B FGC clamp blocks when engaged on ISO T140-1/B rails
-      const fgcActive = Boolean(snap.safety && snap.safety.fgcEngaged);
-      fgcMat.emissive.setHex(fgcActive ? 0xff2a00 : 0x000000);
-      fgcMat.emissiveIntensity = fgcActive ? 1.4 : 0;
+      // Anti-vibration rubber isolation pads compress & cab body settles under passenger load
+      const padComp = m.padCompressionM ?? 0;
+      const padScale = Math.max(0.7, 1 - padComp / 0.06);
+      for (let i = 0; i < isolationPads.length; i += 1) {
+        isolationPads[i].scale.y = padScale;
+        isolationPads[i].position.y = -0.08 - padComp * 0.5;
+      }
+      cabBodyGroup.position.y = -padComp;
 
-      // Spin all 12 Otis 6261C roller guide wheels in exact sync with car travel
+      // Type B FGC mechanical actuation: sync shaft rotation, wedge clamping, spring compression & rail sparks
+      const fgcActive = Boolean(saf && saf.fgcEngaged);
+      const clampP = saf ? (saf.fgcClampProgress ?? (fgcActive ? 1 : 0)) : 0;
+      syncShaftGroup.rotation.x = saf ? (saf.fgcSyncShaftAngleRad ?? 0) : 0;
+
+      for (let i = 0; i < fgcWedges.length; i += 1) {
+        const wObj = fgcWedges[i];
+        wObj.mesh.position.y = -0.04 + clampP * 0.065;
+        wObj.mesh.position.z = wObj.sz * (0.055 - clampP * 0.028);
+      }
+      for (let i = 0; i < fgcSprings.length; i += 1) {
+        fgcSprings[i].scale.y = 1 - clampP * 0.22;
+      }
+
+      fgcMat.emissive.setHex(fgcActive ? 0xff2a00 : 0x000000);
+      fgcMat.emissiveIntensity = fgcActive ? 0.65 + clampP * 0.75 : 0;
+
+      const sparkInt = saf ? (saf.fgcSparkIntensity ?? 0) : 0;
+      for (let i = 0; i < fgcSparks.length; i += 1) {
+        const sp = fgcSparks[i];
+        if (sparkInt > 0.04) {
+          const flick = 0.4 + 0.6 * Math.abs(Math.sin(snap.simTime * 95.0 + sp.phase));
+          sp.mat.opacity = Math.min(1, sparkInt * flick * 1.15);
+          sp.mesh.scale.setScalar(0.6 + sparkInt * flick * 1.6);
+        } else {
+          sp.mat.opacity = 0;
+        }
+      }
+
+      // Spin all 12 Otis 6261C roller guide wheels + articulate spring arms on 5.0 m ISO rail joints
+      const jointImp = m.railJointImpulse ?? 0;
+      for (let i = 0; i < rollerArmPivots.length; i += 1) {
+        const ap = rollerArmPivots[i];
+        ap.pivot.rotation.z = jointImp * ap.sx * ap.phase * 0.045;
+      }
       for (let i = 0; i < rollerWheels.length; i += 1) {
         const wObj = rollerWheels[i];
         if (wObj.axis === 'z') {
@@ -309,6 +442,17 @@ export function buildCarSlingAndCab(mats, { elev }) {
           wObj.mesh.rotation.x = m.rollerGuideAngleRad * wObj.sign;
         }
       }
+
+      // Car-Top Inspection Box live switch actuation
+      const isIns = Boolean(saf && saf.testMode === 'INSPECTION');
+      tocTogglePivot.rotation.z = isIns ? -0.55 : 0.45;
+      tocStop.position.z = ctrl.eStop ? 0.062 : 0.072;
+      tocStopMat.emissive.setHex(ctrl.eStop ? 0xef4444 : 0x000000);
+      const insDir = isIns ? saf.insCmdDir : 0;
+      tocUp.position.z = insDir > 0 ? 0.061 : 0.068;
+      tocUpMat.emissive.setHex(insDir > 0 ? 0x22c55e : 0x000000);
+      tocDn.position.z = insDir < 0 ? 0.061 : 0.068;
+      tocDnMat.emissive.setHex(insDir < 0 ? 0x38bdf8 : 0x000000);
 
       // Light up 2040/TD74 neon-orange COP buttons inside the cab
       for (const [floor, mat] of copButtonMats.entries()) {

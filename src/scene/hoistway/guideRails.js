@@ -15,7 +15,6 @@ function createTSectionRailGeometry(baseWidth, height, bladeThickness, length) {
   const halfB = baseWidth / 2;
   const halfT = bladeThickness / 2;
 
-  // 2D cross-section in XY: base along Y (-halfB..+halfB), blade protruding along +X (0..height)
   const shape = new THREE.Shape();
   shape.moveTo(0, -halfB);
   shape.lineTo(flangeThickness, -halfB);
@@ -32,14 +31,14 @@ function createTSectionRailGeometry(baseWidth, height, bladeThickness, length) {
     bevelEnabled: false,
     steps: 1,
   });
-  // Rotate so extrusion depth (+Z) runs vertically upward along +Y (0..length)
   geo.rotateX(-Math.PI / 2);
   return geo;
 }
 
 /**
  * Builds full-height ISO T140-1/B Car Guide Rails (±X), ISO T127-2/B Counterweight Guide Rails (-Z),
- * instanced steel wall brackets every 2.5 m, and upper/lower L7S final limit switches.
+ * instanced steel wall brackets every 2.5 m, and articulated L7S Final Limit + 1LS/2LS Normal
+ * Terminal Slowdown switches driven live by snap.safety.
  */
 export function buildGuideRails(mats, { elev }) {
   const root = new THREE.Group();
@@ -50,7 +49,6 @@ export function buildGuideRails(mats, { elev }) {
   const cwtSpec = railSpecs.cwtRail;
   const railLen = elev.machineRoomFloorY - 0.35;
 
-  // Car rail X placement (blade tip clears cab exterior)
   const carRailWallX = BUILDING_SPEC.hoistwayWidthX.value / 2 - 0.08;
   const carGeo = createTSectionRailGeometry(
     carSpec.baseWidth.value,
@@ -59,12 +57,10 @@ export function buildGuideRails(mats, { elev }) {
     railLen
   );
 
-  // Left Car Rail (-X wall, blade points +X toward car)
   const leftCarRail = new THREE.Mesh(carGeo, mats.machinedSteel);
   leftCarRail.position.set(-carRailWallX, 0.05, 0);
   root.add(leftCarRail);
 
-  // Right Car Rail (+X wall, blade points -X toward car)
   const rightCarRail = new THREE.Mesh(carGeo, mats.machinedSteel);
   rightCarRail.rotation.y = Math.PI;
   rightCarRail.position.set(carRailWallX, 0.05, 0);
@@ -100,7 +96,6 @@ export function buildGuideRails(mats, { elev }) {
 
   for (let i = 0; i < countPerRail; i += 1) {
     const y = 0.5 + i * spacing;
-    // Left & Right Car Rail Brackets
     dummy.position.set(-carRailWallX - 0.04, y, 0);
     dummy.rotation.set(0, 0, 0);
     dummy.updateMatrix();
@@ -110,7 +105,6 @@ export function buildGuideRails(mats, { elev }) {
     dummy.updateMatrix();
     brackets.setMatrixAt(idx++, dummy.matrix);
 
-    // Left & Right CWT Rail Brackets (anchored toward -Z rear wall)
     dummy.position.set(-cwtSpanX - cwtSpec.height.value, y, cwtZ - 0.14);
     dummy.updateMatrix();
     brackets.setMatrixAt(idx++, dummy.matrix);
@@ -122,24 +116,65 @@ export function buildGuideRails(mats, { elev }) {
   brackets.instanceMatrix.needsUpdate = true;
   root.add(brackets);
 
-  // --- Upper & Lower Terminal Final Limit Switches (L7S, 300 mm beyond terminal floors) ---
-  const limitOffset = SAFETY_HOISTWAY_SPEC.limitsAndComp.finalLimitOffset.value;
-  const switchYs = [
-    elev.bottomFloorY - limitOffset,
-    elev.topFloorY + CAR_LANDING_SPEC.cab.interiorHeightYEst.value + limitOffset,
-  ];
-  for (const sy of switchYs) {
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.09), mats.redSafety);
-    box.position.set(-carRailWallX + 0.05, sy, 0.12);
-    root.add(box);
-    const rollerArm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.018, 0.02), mats.brass);
-    rollerArm.position.set(-carRailWallX + 0.11, sy, 0.12);
-    root.add(rollerArm);
+  // Helper to build an articulated cam-actuated hoistway limit switch (L7S or 1LS/2LS)
+  function createLimitSwitch(y, baseColorMat, labelName) {
+    const group = new THREE.Group();
+    group.name = labelName;
+    group.position.set(-carRailWallX + 0.05, y, 0.12);
+
+    const boxMat = baseColorMat.clone();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.09), boxMat);
+    group.add(box);
+
+    const armPivot = new THREE.Group();
+    armPivot.position.set(0.035, 0, 0);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.018, 0.02), mats.brass);
+    arm.position.set(0.055, 0, 0);
+    armPivot.add(arm);
+    const roller = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.024, 12), mats.carbonBrush);
+    roller.rotation.x = Math.PI / 2;
+    roller.position.set(0.11, 0, 0);
+    armPivot.add(roller);
+    group.add(armPivot);
+
+    root.add(group);
+    return { group, armPivot, boxMat };
   }
+
+  // Upper & Lower Terminal Final Limit Switches (L7S)
+  const limitOffset = SAFETY_HOISTWAY_SPEC.limitsAndComp.finalLimitOffset.value;
+  const lowerL7S = createLimitSwitch(elev.bottomFloorY - limitOffset, mats.redSafety, 'Lower_L7S_Limit');
+  const upperL7S = createLimitSwitch(
+    elev.topFloorY + CAR_LANDING_SPEC.cab.interiorHeightYEst.value + limitOffset,
+    mats.redSafety,
+    'Upper_L7S_Limit'
+  );
+
+  // Normal Terminal Slowdown Switches (1LS bottom / 2LS top)
+  const switch1LS = createLimitSwitch(elev.bottomFloorY + 1.25, mats.otisGreenDark, 'Normal_1LS_Switch');
+  const switch2LS = createLimitSwitch(elev.topFloorY - 1.25, mats.otisGreenDark, 'Normal_2LS_Switch');
 
   return {
     root,
     carRailX: carRailWallX - carSpec.height.value,
     cwtRailX: cwtSpanX,
+    update(snap) {
+      const saf = snap.safety;
+      if (!saf) return;
+
+      // L7S Final Limit roller arms physically kick & housings flash red on overtravel
+      lowerL7S.armPivot.rotation.z = saf.lowerFinalLimitTripped ? -0.68 : 0;
+      lowerL7S.boxMat.emissive.setHex(saf.lowerFinalLimitTripped ? 0xef4444 : 0x000000);
+
+      upperL7S.armPivot.rotation.z = saf.upperFinalLimitTripped ? 0.68 : 0;
+      upperL7S.boxMat.emissive.setHex(saf.upperFinalLimitTripped ? 0xef4444 : 0x000000);
+
+      // 1LS / 2LS Normal Terminal Slowdown switches deflect cleanly when car is in terminal zones
+      switch1LS.armPivot.rotation.z = saf.normalLimit1LS ? -0.42 : 0;
+      switch1LS.boxMat.emissive.setHex(saf.normalLimit1LS ? 0x38bdf8 : 0x000000);
+
+      switch2LS.armPivot.rotation.z = saf.normalLimit2LS ? 0.42 : 0;
+      switch2LS.boxMat.emissive.setHex(saf.normalLimit2LS ? 0x38bdf8 : 0x000000);
+    },
   };
 }

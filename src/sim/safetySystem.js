@@ -4,8 +4,10 @@ import { G_STD, MPS_TO_FPM, IN_TO_M } from '../specs/units.js';
 /**
  * Headless Safety Device & Sandbox Test Model (500 fpm / 2.54 m/s class):
  * - Otis Type F Overspeed Governor (563 fpm electrical trip, 600 fpm mechanical jaw trip)
- * - Otis Type B Flexible Guide Clamp (30 Simplex FGC) — stops within ASME A17.1 20–68 in
+ * - Otis Type B Flexible Guide Clamp (30 Simplex FGC) — mechanical wedge clamp + sync shaft + rail friction sparks
  * - Otis 2220 Spring-Return Oil Buffer — 17 in stroke, <= 1.0 g avg retardation, 3 in switch
+ * - Upper & Lower L7S Final Limit Switches + 1LS / 2LS Normal Terminal Slowdown Switches
+ * - Pit Stop Switch (opens safety string across all operating modes)
  * - Top-of-Car Inspection Mode (INS) at ~75–100 fpm (< 150 fpm statutory limit)
  *
  * Strictly Three.js-independent.
@@ -26,6 +28,11 @@ export class SafetySystem {
     // + Car striker plate bottom offset (0.3725 m below carY) = 1.7793 m -> 1.78 m
     this.bufferContactY = elev.pitFloorY + 1.78;
     this.bottomFloorY = elev.bottomFloorY;
+    this.topFloorY = elev.topFloorY;
+
+    // L7S final limit trip thresholds (just beyond normal terminal floors)
+    this.lowerFinalLimitY = elev.bottomFloorY - 0.14;
+    this.upperFinalLimitY = elev.topFloorY + 0.14;
 
     this.reset();
   }
@@ -33,6 +40,7 @@ export class SafetySystem {
   reset() {
     this.testMode = 'NORMAL'; // 'NORMAL' | 'OVERSPEED_TEST' | 'BUFFER_TEST' | 'INSPECTION'
     this.insCmdDir = 0; // +1 UP, -1 DOWN, 0 STOP
+    this.pitStopOpen = false;
 
     // Type F Governor & Type B FGC state
     this.govElectricalTripped = false;
@@ -40,6 +48,15 @@ export class SafetySystem {
     this.fgcEngaged = false;
     this.fgcTripY = null;
     this.fgcStopDistanceM = 0;
+    this.fgcClampProgress = 0; // 0 = retracted, 1 = wedges fully clamped on T140-1/B rail
+    this.fgcSyncShaftAngleRad = 0;
+    this.fgcSparkIntensity = 0;
+
+    // L7S Final Limits & 1LS/2LS Normal Terminal Slowdown Switches
+    this.lowerFinalLimitTripped = false;
+    this.upperFinalLimitTripped = false;
+    this.normalLimit1LS = false;
+    this.normalLimit2LS = false;
 
     // Otis 2220 Oil Buffer state
     this.bufferCompressionM = 0;
@@ -54,8 +71,8 @@ export class SafetySystem {
   }
 
   /**
-   * Evaluate governor trip, Type B FGC clamping force, and Otis 2220 oil buffer dynamics.
-   * Returns retarding forces to apply in TractionMechanics.
+   * Evaluate governor trip, Type B FGC clamping force, L7S limits, pit stop switch,
+   * and Otis 2220 oil buffer dynamics. Returns retarding forces to apply in TractionMechanics.
    */
   step(dt, { carY, carV, carA, totalCarMass }) {
     const downSpeed = -carV; // positive when descending
@@ -72,18 +89,34 @@ export class SafetySystem {
       }
     }
 
-    // 2. Type B Flexible Guide Clamp (30 Simplex FGC) retarding force on T140-1/B rails
+    // 2. Type B Flexible Guide Clamp (30 Simplex FGC) wedge mechanism & retarding force on T140-1/B rails
     let fgcForceUpN = 0;
     if (this.fgcEngaged) {
       if (this.fgcTripY !== null) {
         this.fgcStopDistanceM = Math.max(this.fgcStopDistanceM, Math.max(0, this.fgcTripY - carY));
       }
+      // Governor rope pull rotates safety drum / sync shaft, driving wedges into rail blade within ~0.12 s
+      this.fgcClampProgress = Math.min(1, this.fgcClampProgress + dt * 9.5);
+      this.fgcSyncShaftAngleRad = this.fgcClampProgress * Math.PI * 1.35;
       if (downSpeed > 0.01) {
         fgcForceUpN = totalCarMass * G_STD * 0.85;
+        this.fgcSparkIntensity = downSpeed > 0.15 ? this.fgcClampProgress * Math.min(1, downSpeed / 1.8) : 0;
+      } else {
+        this.fgcSparkIntensity = 0;
       }
+    } else {
+      this.fgcClampProgress = Math.max(0, this.fgcClampProgress - dt * 6.0);
+      this.fgcSyncShaftAngleRad = this.fgcClampProgress * Math.PI * 1.35;
+      this.fgcSparkIntensity = 0;
     }
 
-    // 3. Otis 2220 Spring-Return Oil Buffer (17 in stroke)
+    // 3. L7S Final Limit Switches & 1LS / 2LS Normal Terminal Slowdown Switches
+    this.lowerFinalLimitTripped = carY <= this.lowerFinalLimitY;
+    this.upperFinalLimitTripped = carY >= this.upperFinalLimitY;
+    this.normalLimit1LS = carY <= this.bottomFloorY + 1.25;
+    this.normalLimit2LS = carY >= this.topFloorY - 1.25;
+
+    // 4. Otis 2220 Spring-Return Oil Buffer (17 in stroke)
     let bufferForceUpN = 0;
     const rawComp = this.bufferContactY - carY;
     if (rawComp > 0) {
@@ -111,28 +144,52 @@ export class SafetySystem {
       }
     }
 
+    const safetyStringOpen =
+      this.pitStopOpen ||
+      this.govElectricalTripped ||
+      this.fgcEngaged ||
+      this.bufferSwitchTripped ||
+      this.lowerFinalLimitTripped ||
+      this.upperFinalLimitTripped;
+
     return {
       fgcForceUpN,
       bufferForceUpN,
-      safetyStringOpen: this.govElectricalTripped || this.fgcEngaged || this.bufferSwitchTripped,
+      safetyStringOpen,
     };
   }
 
   getState() {
+    const safetyStringOpen =
+      this.pitStopOpen ||
+      this.govElectricalTripped ||
+      this.fgcEngaged ||
+      this.bufferSwitchTripped ||
+      this.lowerFinalLimitTripped ||
+      this.upperFinalLimitTripped;
+
     return {
       testMode: this.testMode,
       insCmdDir: this.insCmdDir,
+      pitStopOpen: this.pitStopOpen,
       govElectricalTripped: this.govElectricalTripped,
       govMechanicalTripped: this.govMechanicalTripped,
       fgcEngaged: this.fgcEngaged,
+      fgcClampProgress: this.fgcClampProgress,
+      fgcSyncShaftAngleRad: this.fgcSyncShaftAngleRad,
+      fgcSparkIntensity: this.fgcSparkIntensity,
       fgcStopDistanceM: this.fgcStopDistanceM,
       fgcStopDistanceIn: this.fgcStopDistanceM / IN_TO_M,
+      lowerFinalLimitTripped: this.lowerFinalLimitTripped,
+      upperFinalLimitTripped: this.upperFinalLimitTripped,
+      normalLimit1LS: this.normalLimit1LS,
+      normalLimit2LS: this.normalLimit2LS,
       bufferCompressionM: this.bufferCompressionM,
       bufferCompressionIn: this.bufferCompressionM / IN_TO_M,
       bufferSwitchTripped: this.bufferSwitchTripped,
       bufferPeakG: this.bufferPeakG,
       bufferStrikeFpm: this.bufferStrikeSpeedMps * MPS_TO_FPM,
-      safetyStringOpen: this.govElectricalTripped || this.fgcEngaged || this.bufferSwitchTripped,
+      safetyStringOpen,
     };
   }
 }

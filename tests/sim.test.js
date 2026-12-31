@@ -250,3 +250,71 @@ test('Stage 1 Machine Room Authentic Ops: 2-stage #72 brake, 69UA lower-panel re
   }
   assert.equal(sawRopeClampedWhileCarMoving, true, 'Type F jaws must clamp governor rope to zero while car still moves to pull FGC');
 });
+
+test('Stage 2 Hoistway/Pit/FGC Authentic Ops: Pit Stop Switch, Type B FGC wedge/sparks, 6261C rail joints, L7S/1LS limits & pad compression', () => {
+  const sim = new ElevatorSimulation();
+
+  // 1. Pit Stop Switch opens safety string & drops 69UA SF relay, blocking departure
+  sim.setPitStopSwitch(true);
+  sim.pressCarCall(5);
+  const y0 = sim.getSnapshot().mechanics.carY;
+  for (let i = 0; i < 3 * 120; i += 1) sim.stepFixed();
+  const sPit = sim.getSnapshot();
+  assert.equal(sPit.safety.pitStopOpen, true);
+  assert.equal(sPit.safety.safetyStringOpen, true);
+  assert.equal(sPit.controller.relays.SF, false);
+  assert.equal(sPit.mechanics.carY, y0, 'Car must not move while Pit Stop Switch is open');
+
+  // Restore Pit Stop Switch, add full passenger load -> rubber pads compress, 1LS -> 2LS & rail joint impulses trigger
+  sim.setPitStopSwitch(false);
+  sim.setPassengerLoad(1588);
+  sim.pressCarCall(10);
+  let sawJointImpulse = false;
+  let sawCompFloat = false;
+  let saw1LS = false;
+  let saw2LS = false;
+  for (let i = 0; i < 30 * 120; i += 1) {
+    sim.stepFixed();
+    const s = sim.getSnapshot();
+    if (Math.abs(s.mechanics.railJointImpulse) > 0.25) sawJointImpulse = true;
+    if (Math.abs(s.mechanics.compSheaveFloatM) > 0.005) sawCompFloat = true;
+    if (s.safety.normalLimit1LS) saw1LS = true;
+    if (s.safety.normalLimit2LS) saw2LS = true;
+    if (saw2LS && s.selector.currentFloor === 10 && s.selector.isLeveled) break;
+  }
+  const sTop = sim.getSnapshot();
+  assert.ok(sTop.mechanics.padCompressionM > 0.012, `Full load must compress anti-vibration pads, got ${sTop.mechanics.padCompressionM.toFixed(4)} m`);
+  assert.equal(sawJointImpulse, true, '6261C spring arms must register 5.0 m ISO rail joint impulses');
+  assert.equal(sawCompFloat, true, 'Pit compensating sheave must float subtly during acceleration');
+  assert.equal(saw1LS, true, '1LS bottom normal terminal slowdown switch must activate near 1F');
+  assert.equal(saw2LS, true, '2LS top normal terminal slowdown switch must activate near 10F');
+
+  // 2. Type B FGC mechanical clamping drives sync shaft, wedges, and sliding sparks then extinguishes at standstill
+  sim.startOverspeedTest();
+  let sawSparks = false;
+  let maxSyncAngle = 0;
+  for (let i = 0; i < 12 * 120; i += 1) {
+    sim.stepFixed();
+    const s = sim.getSnapshot();
+    if (s.safety.fgcSparkIntensity > 0.2) sawSparks = true;
+    if (s.safety.fgcSyncShaftAngleRad > maxSyncAngle) maxSyncAngle = s.safety.fgcSyncShaftAngleRad;
+    if (s.safety.fgcEngaged && Math.abs(s.mechanics.carV) < 0.02) break;
+  }
+  const sFgc = sim.getSnapshot();
+  assert.equal(sawSparks, true, 'Type B FGC must emit rail-friction sparks during sliding arrest');
+  assert.ok(maxSyncAngle > 3.0, `FGC sync shaft must rotate during wedge clamping, got ${maxSyncAngle.toFixed(2)} rad`);
+  assert.equal(sFgc.safety.fgcClampProgress, 1, 'FGC wedges must reach full clamp');
+  assert.equal(sFgc.safety.fgcSparkIntensity, 0, 'FGC sparks must extinguish once car stops');
+
+  // 3. Lower L7S final limit trips when car descends below 1F sill during buffer test
+  sim.startBufferTest();
+  let sawLowerL7S = false;
+  for (let i = 0; i < 10 * 120; i += 1) {
+    sim.stepFixed();
+    if (sim.getSnapshot().safety.lowerFinalLimitTripped) {
+      sawLowerL7S = true;
+      break;
+    }
+  }
+  assert.equal(sawLowerL7S, true, 'Lower L7S final limit switch must trip when car travels past 1F terminal');
+});
