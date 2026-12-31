@@ -64,6 +64,7 @@ export class Controller69UA {
     };
 
     this.targetVoltageRatio = 0;
+    this.terminalSlowdownClamped = false; // F-06: true when 1LS/2LS actively enforces terminal speed envelope
     this.accelStepTimer = 0;
     this.arrivalLanternFloor = null;
     this.arrivalLanternDir = 0; // +1 UP (1-gong), -1 DOWN (2-gong)
@@ -139,6 +140,7 @@ export class Controller69UA {
     this.relays.LU = false;
     this.relays.LD = false;
     this.targetVoltageRatio = 0;
+    this.terminalSlowdownClamped = false;
   }
 
   /**
@@ -190,7 +192,7 @@ export class Controller69UA {
   /**
    * Step 69UA relay logic.
    */
-  step(dt, { carY, carV, selector, drive, door }) {
+  step(dt, { carY, carV, selector, drive, door, safety = null }) {
     // Top-level safety string / electrical protection gate (E-Stop, Phase Reversal, Latched Thermal OL, TS)
     if (this.eStop || this.phaseFault || this.overloadTripped || (selector && selector.slackTapeSwitchOpen)) {
       this.setRelaysIdle(false);
@@ -341,6 +343,27 @@ export class Controller69UA {
       }
     }
 
+    // F-06: 1LS (bottom) / 2LS (top) Normal Terminal Slowdown forced speed clamp
+    this.terminalSlowdownClamped = false;
+    if (safety && (this.phase === 'ACCEL' || this.phase === 'CRUISE' || this.phase === 'DECEL')) {
+      const approachingBottom = dirToTarget < 0 && Boolean(safety.normalLimit1LS);
+      const approachingTop = dirToTarget > 0 && Boolean(safety.normalLimit2LS);
+      if (approachingBottom || approachingTop) {
+        const terminalY = approachingBottom ? selector.bottomFloorY : selector.getFloorY(this.floors);
+        const distToTerminal = Math.max(0, approachingBottom ? carY - terminalY : terminalY - carY);
+        const maxEnvV = Math.min(this.ratedSpeed, Math.max(0.12, Math.sqrt(2 * brakeDecel * distToTerminal)));
+        const maxEnvRatio = maxEnvV / this.ratedSpeed;
+        if (this.targetVoltageRatio > maxEnvRatio || this.relays.HS || absV > maxEnvV) {
+          this.targetVoltageRatio = Math.min(this.targetVoltageRatio, maxEnvRatio);
+          this.relays.HS = false;
+          this.terminalSlowdownClamped = true;
+          if (this.phase === 'ACCEL' || this.phase === 'CRUISE') {
+            this.phase = 'DECEL';
+          }
+        }
+      }
+    }
+
     if (this.phase === 'LEVELING') {
       this.relays.HS = false;
       this.relays.ACCEL_4 = false;
@@ -377,6 +400,7 @@ export class Controller69UA {
       overloadThermalRatio: Math.min(1, this.overloadThermalEnergy / this.olThermalLimitI2t),
       relays: { ...this.relays },
       targetVoltageRatio: this.targetVoltageRatio,
+      terminalSlowdownClamped: this.terminalSlowdownClamped,
       carCalls: [...this.carCalls].sort((a, b) => a - b),
       hallUpCalls: [...this.hallUpCalls].sort((a, b) => a - b),
       hallDownCalls: [...this.hallDownCalls].sort((a, b) => a - b),
