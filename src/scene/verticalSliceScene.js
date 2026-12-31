@@ -30,18 +30,31 @@ export class VerticalSliceScene {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x0c1015);
 
-    const initAspect = container.clientWidth / Math.max(1, container.clientHeight);
+    const initW = Math.max(1, container.clientWidth || window.innerWidth || 1280);
+    const initH = Math.max(1, container.clientHeight || window.innerHeight || 720);
+    const initAspect = initW / initH;
     this.camera = new THREE.PerspectiveCamera(initAspect < 1 ? 58 : 45, initAspect, 0.05, 250);
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer = this._createRenderer();
     this._applyPixelRatio();
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer.setSize(initW, initH);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.15;
     container.appendChild(this.renderer.domElement);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    pmrem.dispose();
+    this.renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+    });
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this._onResize();
+    });
+
+    try {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    } catch (err) {
+      console.warn('[Otis #72] RoomEnvironment IBL skipped; falling back to direct scene lighting:', err);
+    }
 
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -102,6 +115,23 @@ export class VerticalSliceScene {
 
     this.setCameraPreset('machine', this.elev.bottomFloorY, false);
     window.addEventListener('resize', () => this._onResize());
+  }
+
+  _createRenderer() {
+    const attempts = [
+      { antialias: true, powerPreference: 'high-performance' },
+      { antialias: false, powerPreference: 'default' },
+      { antialias: false },
+    ];
+    let lastErr = null;
+    for (const opts of attempts) {
+      try {
+        return new THREE.WebGLRenderer(opts);
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    throw lastErr || new Error('WebGLRenderer could not be initialized');
   }
 
   _setupLights() {
@@ -501,8 +531,8 @@ export class VerticalSliceScene {
     });
   }
   _onResize() {
-    const w = this.container.clientWidth;
-    const h = Math.max(1, this.container.clientHeight);
+    const w = Math.max(1, this.container.clientWidth || window.innerWidth || 1280);
+    const h = Math.max(1, this.container.clientHeight || window.innerHeight || 720);
     const aspect = w / h;
     this.camera.fov = aspect < 1 ? 58 : 45;
     this.camera.aspect = aspect;

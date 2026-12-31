@@ -1,10 +1,9 @@
-import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
-
 /**
  * Phase 6 Browser-Native glTF 2.0 (.glb) Exporter for the Otis #72 Machine & Complete System.
- * Zero external server required — triggers direct binary .glb download.
+ * Dynamically loads GLTFExporter on demand so optional export never blocks initial 3D scene boot.
  */
-export function exportObjectToGlb(object3D, filename = 'otis-72-elevator.glb') {
+export async function exportObjectToGlb(object3D, filename = 'otis-72-elevator.glb') {
+  const { GLTFExporter } = await import('three/addons/exporters/GLTFExporter.js');
   return new Promise((resolve, reject) => {
     const exporter = new GLTFExporter();
     exporter.parse(

@@ -4,18 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>Otis #72 巻上機 — 3D エレベーターシミュレーター (1945–1979)</title>
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261231-5" />
   <script type="importmap">
     {
       "imports": {
         "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three/examples/jsm/"
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
       }
     }
   </script>
 </head>
 <body>
   <div id="viewport"></div>
+  <div id="viewport-error" class="viewport-error hidden" role="alert"></div>
 
   <button id="btn-show-hud" class="floating-chip hidden">HUDを表示 (H)</button>
 
@@ -56,12 +57,12 @@
           <button id="btn-close-left" class="mini-btn mobile-only" aria-label="操作パネルを閉じる">✕</button>
         </div>
       </div>
-      <p class="subtitle">1945–1979 直流ギアレス • 500 fpm • 2:1 ダブルラップ</p>
+      <p class="subtitle">1945–1979 直流ギアレス • 500 fpm • 2:1</p>
     </header>
 
     <div class="panel-tabs" role="tablist" aria-label="操作カテゴリ">
       <button class="panel-tab active" data-left-tab="drive" role="tab" aria-selected="true">運転</button>
-      <button class="panel-tab" data-left-tab="view" role="tab" aria-selected="false">視点・ツアー</button>
+      <button class="panel-tab" data-left-tab="view" role="tab" aria-selected="false">視点</button>
       <button class="panel-tab" data-left-tab="test" role="tab" aria-selected="false">試験・資料</button>
     </div>
 
@@ -255,6 +256,37 @@
     </div>
   </div>
 
-  <script type="module" src="./src/main.js"></script>
+  <script>
+    window.__showViewportError = function showViewportError(title, detail) {
+      var box = document.getElementById('viewport-error');
+      if (!box) return;
+      box.textContent = '';
+      var strong = document.createElement('strong');
+      strong.textContent = title;
+      var p = document.createElement('p');
+      p.textContent = detail || '';
+      var btn = document.createElement('button');
+      btn.className = 'ctrl-btn';
+      btn.textContent = 'ページを再読み込み';
+      btn.addEventListener('click', function () { window.location.reload(); });
+      box.appendChild(strong);
+      box.appendChild(p);
+      box.appendChild(btn);
+      box.classList.remove('hidden');
+    };
+    window.addEventListener('error', function (ev) {
+      if (!window.__otis72Booted) {
+        var msg = (ev && ev.message) || 'スクリプトの読み込みに失敗しました。';
+        window.__showViewportError('シミュレーターの初期化に失敗しました', msg);
+      }
+    });
+    window.addEventListener('unhandledrejection', function (ev) {
+      if (!window.__otis72Booted) {
+        var reason = ev && ev.reason ? (ev.reason.message || String(ev.reason)) : '不明なエラー';
+        window.__showViewportError('モジュールの読み込みに失敗しました', reason);
+      }
+    });
+  </script>
+  <script type="module" src="./src/main.js?v=20261231-5"></script>
 </body>
 </html>
