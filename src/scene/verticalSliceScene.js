@@ -151,6 +151,12 @@ export class VerticalSliceScene {
     const lobbyLight = new THREE.PointLight(0xfff1d6, 14.0, 9);
     lobbyLight.position.set(0.4, this.elev.bottomFloorY + 2.75, 2.5);
     this.scene.add(lobbyLight);
+
+    const mrLight = new THREE.PointLight(0xf1f5f9, 18.0, 14);
+    mrLight.name = 'MachineRoomOverheadLight';
+    mrLight.position.set(0, this.elev.machineRoomFloorY + 3.2, 0.4);
+    this.scene.add(mrLight);
+    this._keyDirLight = dir;
   }
 
   _applyPixelRatio() {
@@ -165,6 +171,11 @@ export class VerticalSliceScene {
   setQualityMode(mode) {
     this.dprMode = mode;
     this._applyPixelRatio();
+    if (this.renderer && this.renderer.shadowMap) {
+      const enableShadows = mode === 'high';
+      this.renderer.shadowMap.enabled = enableShadows;
+      if (this._keyDirLight) this._keyDirLight.castShadow = enableShadows;
+    }
   }
 
   setShaftMode(mode) {

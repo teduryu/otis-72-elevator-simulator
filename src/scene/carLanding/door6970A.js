@@ -92,6 +92,33 @@ export function buildDoorOperator6970A(mats) {
   const driveRod = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1, 8), mats.machinedSteel);
   opGroup.add(driveRod);
 
+  // F-24: V-belt loop connecting motor pulley and reducer flywheel
+  const vBelt = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.014, 0.018), mats.carbonBrush);
+  vBelt.name = 'Operator_VBelt';
+  vBelt.position.set(-0.55, 0.072, 0);
+  opGroup.add(vBelt);
+  const vBeltLower = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.014, 0.018), mats.carbonBrush);
+  vBeltLower.position.set(-0.55, -0.032, 0);
+  opGroup.add(vBeltLower);
+
+  // F-24: Left-door synchronization link across center-opening header
+  const syncLink = new THREE.Mesh(new THREE.BoxGeometry(openW * 0.92, 0.016, 0.016), mats.machinedSteel);
+  syncLink.name = 'DoorSyncLink_Left';
+  syncLink.position.set(0, -0.09, 0.14);
+  opGroup.add(syncLink);
+
+  // F-24: Cam switch box & Car Gate Switch (GS) housing
+  const camSwitchBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.12, 0.09), mats.castIron);
+  camSwitchBox.name = 'Operator_CamSwitchBox';
+  camSwitchBox.position.set(-0.02, 0.05, -0.08);
+  opGroup.add(camSwitchBox);
+
+  const gsMat = mats.otisGreenDark.clone();
+  const gsHousing = new THREE.Mesh(new THREE.BoxGeometry(0.085, 0.075, 0.065), gsMat);
+  gsHousing.name = 'CarGateSwitch_GS';
+  gsHousing.position.set(0.14, -0.1, 0.12);
+  opGroup.add(gsHousing);
+
   // --- 2. Center-Opening Stainless Steel Car Door Panels + 6178A Hanger Rollers + Clutch Vane ---
   const doorMat = new THREE.MeshStandardMaterial({
     color: 0x9aa7b4,
@@ -193,7 +220,10 @@ export function buildDoorOperator6970A(mats) {
       vaneGroup.position.z = 0.04 + spread * 0.032;
 
       // Safety edge astragal visual retraction & amber warning highlight on reversal
-      const edgeHit = Boolean(dState.safetyEdgeTriggered);
+      const gsClosed = Boolean(dState.gateSwitchClosed ?? dState.interlockClosed);
+      gsMat.emissive.setHex(gsClosed ? 0x16a34a : 0xd97706);
+
+            const edgeHit = Boolean(dState.safetyEdgeTriggered);
       safetyEdgeMat.emissive.setHex(edgeHit ? 0xd97706 : 0x000000);
       leftDoor.edge.position.x = leftDoor.edgeBaseX - (edgeHit ? 0.012 : 0);
       rightDoor.edge.position.x = rightDoor.edgeBaseX + (edgeHit ? 0.012 : 0);

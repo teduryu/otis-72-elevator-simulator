@@ -6,7 +6,7 @@
 
 * **目標**: 1945–1979 年代 Otis #72 ギアレス巻上機設備（500 fpm / 3,500 lb / 2:1 ダブルラップ / Ward-Leonard MG / 69UA / 6850BJ / Type F / Type B FGC / 6970A / 6940A / 2040・TD74）を、物理・電気・安全回路・3D機構・空間音響・実機運転モードの細部まで破綻なく再現する。
 
-* **進捗サマリー**: **22 / 29 完了**（全 5 フェーズ・全 8 PR）
+* **進捗サマリー**: **25 / 29 完了**（全 5 フェーズ・全 8 PR）
 
 ## 1. 実装ミス・漏れを防ぐ 5 つの運用ガードレール
 
@@ -35,7 +35,7 @@
 | **PR-C1** | `[x]` DONE | Ward-Leonard & 69UA 実機電気ダイナミクス | `powerControl.js`, `wardLeonard.js`, `controller69UA.js`, `selector6850.js`, `mechanics.js` | `F-13`〜`F-16` | +6 本 | PR-A2 | 
 | **PR-C2** | `[x]` DONE | トラクションスリップ & 6970A/6940A ドア力学 | `machine72.js`, `mechanics.js`, `door6970.js`, `carLanding.js`, `carSlingAndCab.js` | `F-17`〜`F-20` | +6 本 | PR-A1 | 
 | **PR-D1** | `[x]` DONE | 機械室 & 昇降路・ピット 3D 機構ディテール | `scene/machineRoom/*`, `scene/hoistway/*`, `carSlingAndCab.js` | `F-21`, `F-22` | +4 本 | PR-A2 | 
-| **PR-D2** | `[ ]` TODO | かご・ドア・乗場意匠 & ライティング・PBR | `scene/carLanding/*`, `verticalSliceScene.js`, `materials.js` | `F-23`〜`F-25` | +4 本 | PR-C2 | 
+| **PR-D2** | `[x]` DONE | かご・ドア・乗場意匠 & ライティング・PBR | `scene/carLanding/*`, `verticalSliceScene.js`, `materials.js` | `F-23`〜`F-25` | +4 本 | PR-C2 | 
 | **PR-E1** | `[ ]` TODO | 消防・独立・MG 自動停止・故障注入 & 実機復旧 | `elevatorSim.js`, `controller69UA.js`, `safetySystem.js`, `ui/*` | `F-26`〜`F-29` | +6 本 | PR-C1, C2, D2 | 
 
 ## 3. 全 29 項目 Fidelity 台帳（`F-01`〜`F-29`）
@@ -81,9 +81,9 @@
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
 | `[x]` | **F-21** | PR-D1 | High | 3D | 機械室 L3 機構ディテール拡充 | `otis72Machine.js`, `materials.js`, `controller69UA.js`, `selector6850BJ.js`, `governorTypeF.js`, `machineRoom/index.js` | #72 の半円 **U 溝シーブ**修正・手動ブレーキ解放レバー・BS・タコジェネレーター・ガラス油面計、69UA 背面（銅ブスバー・碍子・配線ハーネス・端子台・ヒューズ・整流器）、6850BJ（下部スプロケット・駆動チェーン・マスターフロア赤印・TS 箱）、Type F（床スリーブ・手動リセット・鉛封印）、主幹断路器・床ケーブルトラフを追加。 | 
 | `[x]` | **F-22** | PR-D1 | High | 3D | 昇降路・ピット L3 機構ディテール拡充 | `roping2to1.js`, `guideRails.js`, `pitEquipment.js`, `hoistwayShaft.js`, `counterweight.js`, `carSlingAndCab.js` | 2:1 ロープガード＆円弧巻付、デッドエンド螺旋ばね＆ウェッジソケット、5 m フィッシュプレート＆クリップ＆デバイダビーム（`InstancedMesh`）、FGC リフトロッド・レリーシングキャリア・SOS 箱、6261C 鋳造ロッカーアーム、CWT ガード柵、下部ピットストップスイッチ、ケージ灯、サンプポンプ、カテナリ式テールコード、縦貫ワイヤウェイ＆切替式ファシアを追加。 | 
-| `[ ]` | **F-23** | PR-D2 | High | 3D | かご安全装備（トゥガード・非常口・安全柵）と内装 | `carSlingAndCab.js` | 高さ 1,220 mm トゥガード（エプロン）、クロスヘッドデータプレート、上部非常脱出口ハッチ、かご上安全柵・作業灯・GFCI、内装ディテール（キックプレート・壁パネル目地・拡散天井格子・換気扇・床タイル・積載銘板・検査証額縁）を追加。 | 
-| `[ ]` | **F-24** | PR-D2 | High | 3D | 6970A 伝達機構と乗場敷居・ハンガー・非常解錠穴 | `door6970A.js`, `landingFixtures.js` | 6970A の V ベルト・左扉同期リンク・カムスイッチ箱・GS 筐体、乗場の溝付き敷居・6178A フラットトラック・3-1/4 in ローラー・アップスラスト・ボトムギブ・三方枠・ゴムアストラル・非常解錠キーホールを追加。 | 
-| `[ ]` | **F-25** | PR-D2 | High | 3D | COP・1F 消防盤・照明コントラスト・PBR 質感 | `carSlingAndCab.js`, `landingFixtures.js`, `verticalSliceScene.js`, `materials.js` | COP に開/閉・赤 E-Stop・Alarm・電話・キースイッチ群・階数刻印、1F 乗場に Fire Recall Phase I スイッチ＆表示灯、2F–10F HPI を追加。かご内暖色照明・機械室照明・プロシージャル `bumpMap`/`roughnessMap`・画質設定連動シャドウを導入。 | 
+| `[x]` | **F-23** | PR-D2 | High | 3D | かご安全装備（トゥガード・非常口・安全柵）と内装 | `carSlingAndCab.js` | 高さ 1,220 mm トゥガード（エプロン）、クロスヘッドデータプレート、上部非常脱出口ハッチ、かご上安全柵・作業灯・GFCI、内装ディテール（キックプレート・壁パネル目地・拡散天井格子・換気扇・床タイル・積載銘板・検査証額縁）を追加。 | 
+| `[x]` | **F-24** | PR-D2 | High | 3D | 6970A 伝達機構と乗場敷居・ハンガー・非常解錠穴 | `door6970A.js`, `landingFixtures.js` | 6970A の V ベルト・左扉同期リンク・カムスイッチ箱・GS 筐体、乗場の溝付き敷居・6178A フラットトラック・3-1/4 in ローラー・アップスラスト・ボトムギブ・三方枠・ゴムアストラル・非常解錠キーホールを追加。 | 
+| `[x]` | **F-25** | PR-D2 | High | 3D | COP・1F 消防盤・照明コントラスト・PBR 質感 | `carSlingAndCab.js`, `landingFixtures.js`, `verticalSliceScene.js`, `materials.js` | COP に開/閉・赤 E-Stop・Alarm・電話・キースイッチ群・階数刻印、1F 乗場に Fire Recall Phase I スイッチ＆表示灯、2F–10F HPI を追加。かご内暖色照明・機械室照明・プロシージャル `bumpMap`/`roughnessMap`・画質設定連動シャドウを導入。 | 
 
 ### Phase E：実機運転モード・故障試験・3D 直接操作拡充
 
