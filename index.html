@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Otis #72 Machine — 3D Elevator Simulator (Phase 1 Vertical Slice)</title>
+  <link rel="stylesheet" href="./styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="viewport"></div>
+
+  <aside id="hud-left" class="panel">
+    <header class="panel-header">
+      <h1>OTIS #72 MACHINE</h1>
+      <p class="subtitle">1945–1979 DC Gearless • 500 fpm • 2:1 Double-Wrap</p>
+    </header>
+
+    <section class="section">
+      <h2>2040/TD74 Touch COP</h2>
+      <div id="cop-grid" class="cop-grid"></div>
+      <div class="btn-row">
+        <button id="btn-door-open" class="ctrl-btn">◀▶ OPEN</button>
+        <button id="btn-door-close" class="ctrl-btn">▶◀ CLOSE</button>
+        <button id="btn-estop" class="ctrl-btn estop">E-STOP</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Camera Presets</h2>
+      <div id="camera-grid" class="cam-grid">
+        <button data-cam="cutaway" class="cam-btn active">Full Cutaway</button>
+        <button data-cam="follow" class="cam-btn">Follow Car</button>
+        <button data-cam="machine" class="cam-btn">Machine Room</button>
+        <button data-cam="cartop" class="cam-btn">Car Top / 6970A</button>
+        <button data-cam="pit" class="cam-btn">Pit / Buffers</button>
+        <button data-cam="landing" class="cam-btn">1F Landing</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Passenger Load (CWT 42.5%)</h2>
+      <div class="slider-row">
+        <input id="load-slider" type="range" min="0" max="1588" step="10" value="675" />
+        <span id="load-label">675 kg (1,488 lb)</span>
+      </div>
+    </section>
+  </aside>
+
+  <aside id="hud-right" class="panel">
+    <section class="section">
+      <h2>Kinematics &amp; #72 Machine</h2>
+      <dl class="telemetry">
+        <div><dt>Floor / Phase</dt><dd id="t-floor">1F • IDLE</dd></div>
+        <div><dt>Car Speed</dt><dd id="t-speed">0.0 fpm (0.00 m/s)</dd></div>
+        <div><dt>#72 Drive (30")</dt><dd id="t-rpm">0.0 RPM</dd></div>
+        <div><dt>Secondary (28")</dt><dd id="t-sec-rpm">0.0 RPM</dd></div>
+        <div><dt>6261C Roller</dt><dd id="t-roller-rpm">0.0 RPM</dd></div>
+        <div><dt>Brake Shoe</dt><dd id="t-brake">CLAMPED</dd></div>
+      </dl>
+    </section>
+
+    <section class="section">
+      <h2>Ward-Leonard UMV &amp; MG Set</h2>
+      <dl class="telemetry">
+        <div><dt>MG Set</dt><dd id="t-mg">OFF (0 RPM)</dd></div>
+        <div><dt>Gen Voltage</dt><dd id="t-volts">0.0 V</dd></div>
+        <div><dt>Armature Loop</dt><dd id="t-amps">0.0 A</dd></div>
+        <div><dt>Shunt Field</dt><dd id="t-field">0.00 A</dd></div>
+        <div><dt>Mode</dt><dd id="t-mode">SUICIDE (&lt;1.5V)</dd></div>
+      </dl>
+    </section>
+
+    <section class="section">
+      <h2>69UA Relays &amp; 6970A Door</h2>
+      <div id="relay-strip" class="relay-strip"></div>
+      <dl class="telemetry" style="margin-top:8px;">
+        <div><dt>6970A Door</dt><dd id="t-door">CLOSED (0°)</dd></div>
+        <div><dt>6940A Lock</dt><dd id="t-lock">LOCKED</dd></div>
+      </dl>
+    </section>
+  </aside>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
