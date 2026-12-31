@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Otis #72 Machine — 3D Elevator Simulator (Phase 4 Car, 6970A &amp; Fixtures)</title>
+  <title>Otis #72 Machine — 3D Elevator Simulator (Phase 5 Safety Sandbox &amp; Audio)</title>
   <link rel="stylesheet" href="./styles.css" />
   <script type="importmap">
     {
@@ -33,6 +33,25 @@
       </div>
       <div style="margin-top:6px;">
         <button id="btn-hall-1f" class="ctrl-btn" style="width:100%;">1F Hall Touch Call ▲ (2040/TD74)</button>
+      </div>
+    </section>
+
+    <section class="section">
+      <h2>Safety Sandbox &amp; Audio</h2>
+      <div style="margin-bottom:6px;">
+        <button id="btn-audio" class="ctrl-btn" style="width:100%;">🔊 Audio: OFF (Click to Enable)</button>
+      </div>
+      <div class="btn-row btn-row-2">
+        <button id="btn-test-overspeed" class="ctrl-btn">Overspeed / FGC</button>
+        <button id="btn-test-buffer" class="ctrl-btn">2220 Buffer</button>
+      </div>
+      <div class="btn-row" style="margin-top:6px;">
+        <button id="btn-ins-mode" class="ctrl-btn">INS Mode</button>
+        <button id="btn-ins-up" class="ctrl-btn" disabled>INS ▲</button>
+        <button id="btn-ins-down" class="ctrl-btn" disabled>INS ▼</button>
+      </div>
+      <div style="margin-top:6px;">
+        <button id="btn-safety-reset" class="ctrl-btn" style="width:100%;">Reset Safety / Normal Run</button>
       </div>
     </section>
 
@@ -92,6 +111,15 @@
       <dl class="telemetry" style="margin-top:8px;">
         <div><dt>6970A Door</dt><dd id="t-door">CLOSED (0°)</dd></div>
         <div><dt>6940A Lock</dt><dd id="t-lock">LOCKED</dd></div>
+      </dl>
+    </section>
+
+    <section class="section">
+      <h2>Safety (Type F / FGC / 2220)</h2>
+      <dl class="telemetry">
+        <div><dt>Mode / Gov</dt><dd id="t-safety-mode">NORMAL • OK</dd></div>
+        <div><dt>Type B FGC</dt><dd id="t-fgc">CLEAR (0.0 in)</dd></div>
+        <div><dt>2220 Buffer</dt><dd id="t-buffer">0.0 in / 17.0 in</dd></div>
       </dl>
     </section>
   </aside>

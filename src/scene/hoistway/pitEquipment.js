@@ -3,7 +3,8 @@ import { SAFETY_HOISTWAY_SPEC, BUILDING_SPEC } from '../../specs/index.js';
 
 /**
  * High-detail Pit Equipment Assembly:
- * - Twin Otis 2220 Compact Spring-Return Oil Buffers (17 in stroke, bayonet dipstick — NO glass sight gauge per CCR Title 8 §3031(k))
+ * - Twin Otis 2220 Compact Spring-Return Oil Buffers (17 in stroke, bayonet dipstick — NO glass sight gauge)
+ *   with live plunger compression synced to snap.safety.bufferCompressionM
  * - Weighted Pit Compensating Rope Tension Sheave (500 fpm class)
  * - Governor Pit Tension Sheave & Vertical 3/8" Governor Ropes
  * - Pit Access Ladder & Red Pit Stop Switch
@@ -14,14 +15,13 @@ export function buildPitEquipment(mats, { elev }) {
 
   const bufSpec = SAFETY_HOISTWAY_SPEC.oilBuffer;
   const stroke = bufSpec.minStroke500fpm.value; // 17 in (0.4318 m)
-  const cylR = bufSpec.cylinderDiameterEst.value / 2; // 0.11 m
-  const plungR = bufSpec.plungerDiameterEst.value / 2; // 0.057 m
+  const cylR = bufSpec.cylinderDiameterEst.value / 2;
+  const plungR = bufSpec.plungerDiameterEst.value / 2;
 
   function createOtis2220Buffer(x, z, pedHeight, scale = 1.0) {
     const g = new THREE.Group();
     g.position.set(x, 0, z);
 
-    // Concrete pier pedestal + bolted steel base flange
     const pier = new THREE.Mesh(new THREE.BoxGeometry(0.42 * scale, pedHeight, 0.42 * scale), mats.concrete);
     pier.position.y = pedHeight / 2;
     g.add(pier);
@@ -30,14 +30,12 @@ export function buildPitEquipment(mats, { elev }) {
     basePlate.position.y = pedHeight + 0.015;
     g.add(basePlate);
 
-    // Heavy steel oil cylinder body (Otis Industrial Green)
     const cylH = 0.56 * scale;
     const cylY = pedHeight + 0.03 + cylH / 2;
     const cyl = new THREE.Mesh(new THREE.CylinderGeometry(cylR * scale, cylR * scale, cylH, 24), mats.otisGreen);
     cyl.position.y = cylY;
     g.add(cyl);
 
-    // Upper gland collar & spring-return shroud
     const gland = new THREE.Mesh(
       new THREE.CylinderGeometry(cylR * 1.12 * scale, cylR * 1.12 * scale, 0.07, 24),
       mats.otisGreenDark
@@ -45,18 +43,16 @@ export function buildPitEquipment(mats, { elev }) {
     gland.position.y = pedHeight + 0.03 + cylH;
     g.add(gland);
 
-    // Brass bayonet dipstick oil-check cap (CA Title 8 §3031(k): glass sight gauges prohibited)
     const dipstickBoss = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.055, 10), mats.brass);
     dipstickBoss.position.set(cylR * scale + 0.015, pedHeight + 0.03 + cylH - 0.08, 0);
     dipstickBoss.rotation.z = -0.35;
     g.add(dipstickBoss);
 
-    // Buffer plunger compression safety switch (trips at > 3 in compression)
-    const swBox = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.085, 0.06), mats.redSafety);
+    const swMat = new THREE.MeshStandardMaterial({ color: 0xb82924, emissive: 0x000000, roughness: 0.45 });
+    const swBox = new THREE.Mesh(new THREE.BoxGeometry(0.065, 0.085, 0.06), swMat);
     swBox.position.set(-cylR * scale - 0.04, pedHeight + 0.03 + cylH - 0.03, 0);
     g.add(swBox);
 
-    // Machined chrome steel plunger extending 17 in (0.4318 m) + rubber-faced striker head
     const plungerGroup = new THREE.Group();
     const basePlungerY = pedHeight + 0.03 + cylH;
     plungerGroup.position.y = basePlungerY;
@@ -77,19 +73,17 @@ export function buildPitEquipment(mats, { elev }) {
 
     g.add(plungerGroup);
     root.add(g);
-    return { group: g, plungerGroup, basePlungerY };
+    return { group: g, plungerGroup, basePlungerY, swMat };
   }
 
-  // Car Oil Buffer centered at (0, 0, 0) & Counterweight Oil Buffer at (0, 0, -0.92)
   const carBuffer = createOtis2220Buffer(0, 0, 0.34, 1.0);
   const cwtBuffer = createOtis2220Buffer(0, -0.92, 0.34, 0.9);
 
-  // --- Weighted Pit Compensating Rope Tension Sheave (between Car & CWT at Z = -0.48) ---
+  // Weighted Pit Compensating Rope Tension Sheave
   const compGroup = new THREE.Group();
   compGroup.position.set(0.32, 0.62, -0.48);
   const compR = 0.28;
 
-  // Vertical pit guide channels for floating tension weight carriage
   for (const sz of [-0.34, 0.34]) {
     const ch = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.15, 0.05), mats.darkSteel);
     ch.position.set(0, 0, sz);
@@ -108,7 +102,7 @@ export function buildPitEquipment(mats, { elev }) {
   compGroup.add(compSheave);
   root.add(compGroup);
 
-  // --- Governor Pit Tension Sheave directly beneath Machine Room Type F Governor (-1.32, 0.58, -0.91) ---
+  // Governor Pit Tension Sheave directly beneath Machine Room Type F Governor
   const govR = SAFETY_HOISTWAY_SPEC.governor.minSheavePitchDiameter6Strand.value / 2;
   const govPitX = -1.32;
   const govPitZ = -0.91;
@@ -132,7 +126,6 @@ export function buildPitEquipment(mats, { elev }) {
   govPitGroup.add(govTensionSheave);
   root.add(govPitGroup);
 
-  // Full-height 3/8" Governor Rope Loop (Pit Tension Sheave <-> Machine Room Type F Sheave)
   const govRopeH = elev.machineRoomFloorY + 0.62 - govPitY;
   const govRopeGeo = new THREE.CylinderGeometry(0.0048, 0.0048, govRopeH, 6);
   for (const sx of [-govR + 0.01, govR - 0.01]) {
@@ -141,7 +134,7 @@ export function buildPitEquipment(mats, { elev }) {
     root.add(strand);
   }
 
-  // --- Pit Access Steel Ladder (+X wall) & Red Pit Stop Switch ---
+  // Pit Access Steel Ladder (+X wall) & Red Pit Stop Switch
   const hwHalfX = BUILDING_SPEC.hoistwayWidthX.value / 2;
   const ladderH = elev.bottomFloorY + 0.9;
   for (const sz of [0.52, 0.88]) {
@@ -167,9 +160,14 @@ export function buildPitEquipment(mats, { elev }) {
     compRadius: compR,
     update(snap) {
       const m = snap.mechanics;
+      const saf = snap.safety;
       compSheave.rotation.x = m.carY / compR;
       govTensionSheave.rotation.z = m.governorSheaveAngleRad;
-      void carBuffer;
+
+      // Live Otis 2220 chrome plunger compression & 3 in safety switch alert glow
+      const compM = saf ? saf.bufferCompressionM : 0;
+      carBuffer.plungerGroup.position.y = carBuffer.basePlungerY - compM;
+      carBuffer.swMat.emissive.setHex(saf && saf.bufferSwitchTripped ? 0xef4444 : 0x000000);
       void cwtBuffer;
     },
   };

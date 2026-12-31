@@ -3,8 +3,7 @@ import { SAFETY_HOISTWAY_SPEC } from '../../specs/index.js';
 
 /**
  * High-detail L2/L3 3D Builder for the Otis Type F Centrifugal Flyball Overspeed Governor
- * (φ17.25 in V-groove sheave, bevel gear drive, articulated twin flyball weights & collar,
- * electrical overspeed trip switch, and mechanical rope-gripping jaws).
+ * with live rope-gripping jaw snap when overspeed mechanical trip occurs.
  */
 export function buildGovernorTypeF(mats, { mrY }) {
   const govSpec = SAFETY_HOISTWAY_SPEC.governor;
@@ -12,7 +11,7 @@ export function buildGovernorTypeF(mats, { mrY }) {
   root.name = 'OtisTypeF_Governor';
   root.position.set(-1.32, mrY, -1.08);
 
-  const rGov = govSpec.minSheavePitchDiameter6Strand.value / 2; // 17.25 in / 2 = 0.219 m
+  const rGov = govSpec.minSheavePitchDiameter6Strand.value / 2;
 
   const foot = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.06, 0.46), mats.castIron);
   foot.position.y = 0.03;
@@ -48,11 +47,13 @@ export function buildGovernorTypeF(mats, { mrY }) {
     root.add(rope);
   }
 
-  const jawBlock = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.11), mats.redSafety);
+  const jawMat = new THREE.MeshStandardMaterial({ color: 0xb82924, emissive: 0x000000, roughness: 0.45 });
+  const jawBlock = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.14, 0.11), jawMat);
   jawBlock.position.set(rGov + 0.05, 0.42, 0.17);
   root.add(jawBlock);
 
-  const switchBox = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.09), mats.castIron);
+  const switchMat = new THREE.MeshStandardMaterial({ color: 0x1f2328, emissive: 0x000000, roughness: 0.65 });
+  const switchBox = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.13, 0.09), switchMat);
   switchBox.position.set(-0.22, 0.84, 0);
   root.add(switchBox);
 
@@ -99,6 +100,7 @@ export function buildGovernorTypeF(mats, { mrY }) {
       const dt = Math.max(0, Math.min(0.1, snap.simTime - lastSimTime));
       lastSimTime = snap.simTime;
       const m = snap.mechanics;
+      const saf = snap.safety;
 
       sheaveGroup.rotation.z = m.governorSheaveAngleRad;
 
@@ -111,6 +113,12 @@ export function buildGovernorTypeF(mats, { mrY }) {
         a.pivot.rotation.z = a.side * swing;
       }
       collar.position.y = 0.08 + Math.sin(swing) * 0.11;
+
+      // Live mechanical jaw clamp & electrical overspeed switch visual state
+      const tripped = Boolean(saf && saf.govMechanicalTripped);
+      jawBlock.position.x = tripped ? rGov + 0.005 : rGov + 0.05;
+      jawMat.emissive.setHex(tripped ? 0xef4444 : 0x000000);
+      switchMat.emissive.setHex(saf && saf.govElectricalTripped ? 0xd97706 : 0x000000);
     },
   };
 }

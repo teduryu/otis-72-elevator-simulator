@@ -100,6 +100,9 @@ html, body, #viewport {
   gap: 6px;
   margin-top: 8px;
 }
+.btn-row-2 {
+  grid-template-columns: 1fr 1fr;
+}
 
 .ctrl-btn, .cam-btn {
   background: #1b2430;
@@ -112,7 +115,8 @@ html, body, #viewport {
 }
 
 .ctrl-btn:hover, .cam-btn:hover { border-color: #6b88a4; }
-.cam-btn.active { background: var(--otis-green); border-color: #46b676; color: #fff; }
+.cam-btn.active, .ctrl-btn.active { background: var(--otis-green); border-color: #46b676; color: #fff; }
+.ctrl-btn:disabled { opacity: 0.38; cursor: not-allowed; }
 
 .ctrl-btn.estop { background: #3b171b; border-color: var(--danger); color: #ffd4d6; font-weight: 700; }
 .ctrl-btn.estop.active { background: var(--danger); color: #fff; box-shadow: 0 0 12px rgba(242, 84, 91, 0.75); }

@@ -15,12 +15,13 @@ const RELAY_LABELS = [
 ];
 
 /**
- * Interactive Otis 2040/TD74 COP & Live Engineering Telemetry HUD.
+ * Interactive Otis 2040/TD74 COP, Phase 5 Safety Sandbox, Audio Toggle & Live Engineering Telemetry HUD.
  */
 export class TelemetryHud {
-  constructor(sim, sceneView) {
+  constructor(sim, sceneView, audioEngine = null) {
     this.sim = sim;
     this.sceneView = sceneView;
+    this.audio = audioEngine;
     this.floorButtons = new Map();
     this.relayEls = new Map();
     this.shaftMode = 'cutaway';
@@ -54,6 +55,22 @@ export class TelemetryHud {
     }
   }
 
+  _selectCamera(camKey) {
+    const camBtns = document.querySelectorAll('.cam-btn');
+    camBtns.forEach((b) => b.classList.toggle('active', b.dataset.cam === camKey));
+    this.sceneView.setCameraPreset(camKey, this.sim.getSnapshot().mechanics.carY);
+  }
+
+  _syncLoadUi(kg) {
+    const slider = document.getElementById('load-slider');
+    const label = document.getElementById('load-label');
+    if (slider) slider.value = String(kg);
+    if (label) {
+      const lb = Math.round(kg / LB_TO_KG);
+      label.textContent = `${kg} kg (${lb.toLocaleString()} lb)`;
+    }
+  }
+
   _bindControls() {
     document.getElementById('btn-door-open').addEventListener('click', () => this.sim.requestDoorOpen());
     document.getElementById('btn-door-close').addEventListener('click', () => this.sim.requestDoorClose());
@@ -70,12 +87,75 @@ export class TelemetryHud {
       estopBtn.classList.toggle('active', next);
     });
 
+    // --- Phase 5 Audio & Safety Test Sandbox Controls ---
+    const audioBtn = document.getElementById('btn-audio');
+    if (audioBtn && this.audio) {
+      audioBtn.addEventListener('click', () => {
+        const on = this.audio.toggle();
+        audioBtn.textContent = on ? '🔊 Audio: ON (Physical-Sync)' : '🔊 Audio: OFF (Click to Enable)';
+        audioBtn.classList.toggle('active', on);
+      });
+    }
+
+    const overspeedBtn = document.getElementById('btn-test-overspeed');
+    if (overspeedBtn) {
+      overspeedBtn.addEventListener('click', () => {
+        this.sim.startOverspeedTest();
+        this._syncLoadUi(1588);
+        this._selectCamera('follow');
+      });
+    }
+
+    const bufferBtn = document.getElementById('btn-test-buffer');
+    if (bufferBtn) {
+      bufferBtn.addEventListener('click', () => {
+        this.sim.startBufferTest();
+        this._syncLoadUi(1588);
+        this._selectCamera('pit');
+      });
+    }
+
+    const insModeBtn = document.getElementById('btn-ins-mode');
+    const insUpBtn = document.getElementById('btn-ins-up');
+    const insDownBtn = document.getElementById('btn-ins-down');
+
+    if (insModeBtn) {
+      insModeBtn.addEventListener('click', () => {
+        const isIns = this.sim.getSnapshot().safety.testMode === 'INSPECTION';
+        this.sim.setInspectionMode(!isIns);
+        if (!isIns) {
+          this._selectCamera('cartop');
+        }
+      });
+    }
+
+    const bindHold = (btn, dir) => {
+      if (!btn) return;
+      const start = (e) => {
+        e.preventDefault();
+        this.sim.setInspectionCommand(dir);
+      };
+      const stop = () => this.sim.setInspectionCommand(0);
+      btn.addEventListener('pointerdown', start);
+      btn.addEventListener('pointerup', stop);
+      btn.addEventListener('pointerleave', stop);
+      btn.addEventListener('pointercancel', stop);
+    };
+    bindHold(insUpBtn, 1);
+    bindHold(insDownBtn, -1);
+
+    const resetBtn = document.getElementById('btn-safety-reset');
+    if (resetBtn) {
+      resetBtn.addEventListener('click', () => {
+        this.sim.resetSafety();
+        estopBtn.classList.remove('active');
+      });
+    }
+
     const camBtns = document.querySelectorAll('.cam-btn');
     camBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
-        camBtns.forEach((b) => b.classList.remove('active'));
-        btn.classList.add('active');
-        this.sceneView.setCameraPreset(btn.dataset.cam, this.sim.getSnapshot().mechanics.carY);
+        this._selectCamera(btn.dataset.cam);
       });
     });
 
@@ -90,19 +170,17 @@ export class TelemetryHud {
     }
 
     const slider = document.getElementById('load-slider');
-    const label = document.getElementById('load-label');
     const updateLoad = () => {
       const kg = Number(slider.value);
-      const lb = Math.round(kg / LB_TO_KG);
       this.sim.setPassengerLoad(kg);
-      label.textContent = `${kg} kg (${lb.toLocaleString()} lb)`;
+      this._syncLoadUi(kg);
     };
     slider.addEventListener('input', updateLoad);
     updateLoad();
   }
 
   update(snap) {
-    const { mechanics: m, drive: drv, selector: sel, controller: ctrl, door: d } = snap;
+    const { mechanics: m, drive: drv, selector: sel, controller: ctrl, door: d, safety: saf } = snap;
 
     for (const [floor, btn] of this.floorButtons.entries()) {
       btn.classList.toggle('lit', ctrl.carCalls.includes(floor));
@@ -139,5 +217,42 @@ export class TelemetryHud {
     const crankDeg = ((d.crankAngleRad * 180) / Math.PI).toFixed(0);
     document.getElementById('t-door').textContent = `${d.state} (${crankDeg}°)`;
     document.getElementById('t-lock').textContent = d.interlockClosed ? 'LOCKED (SAFE)' : 'UNLOCKED';
+
+    // --- Phase 5 Safety Telemetry & INS Button State ---
+    if (saf) {
+      const isIns = saf.testMode === 'INSPECTION';
+      const insModeBtn = document.getElementById('btn-ins-mode');
+      const insUpBtn = document.getElementById('btn-ins-up');
+      const insDownBtn = document.getElementById('btn-ins-down');
+      if (insModeBtn) insModeBtn.classList.toggle('active', isIns);
+      if (insUpBtn) insUpBtn.disabled = !isIns;
+      if (insDownBtn) insDownBtn.disabled = !isIns;
+
+      const govStatus = saf.govMechanicalTripped
+        ? 'MECH TRIP'
+        : saf.govElectricalTripped
+          ? 'ELEC TRIP'
+          : 'OK';
+      const safEl = document.getElementById('t-safety-mode');
+      if (safEl) {
+        safEl.textContent = `${saf.testMode} • ${govStatus}`;
+        safEl.className = saf.safetyStringOpen ? 'badge-warn' : '';
+      }
+
+      const fgcEl = document.getElementById('t-fgc');
+      if (fgcEl) {
+        fgcEl.textContent = saf.fgcEngaged
+          ? `CLAMPED (${saf.fgcStopDistanceIn.toFixed(1)} in)`
+          : 'CLEAR (0.0 in)';
+        fgcEl.className = saf.fgcEngaged ? 'badge-warn' : '';
+      }
+
+      const bufEl = document.getElementById('t-buffer');
+      if (bufEl) {
+        const sw = saf.bufferSwitchTripped ? ' • SW TRIP' : '';
+        bufEl.textContent = `${saf.bufferCompressionIn.toFixed(1)} in / 17.0 in${sw}`;
+        bufEl.className = saf.bufferSwitchTripped ? 'badge-warn' : '';
+      }
+    }
   }
 }
