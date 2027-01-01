@@ -89,6 +89,7 @@ export function buildMachineRoomAssembly({ elev }) {
   const discCabinet = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.56, 0.34), mats.galvanizedSteel);
   disconnectGroup.add(discCabinet);
   const discHandle = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.03), mats.redSafety);
+  discHandle.name = 'MainDisconnectHandle';
   discHandle.position.set(-0.08, 0.06, 0.19);
   discHandle.rotation.z = 0.25;
   disconnectGroup.add(discHandle);
@@ -144,6 +145,7 @@ export function buildMachineRoomAssembly({ elev }) {
       controller.update(snap);
       selector.update(snap);
       governor.update(snap);
+      discHandle.rotation.z = snap.ops?.mainDisconnectOpen ? -0.65 : 0.25;
     },
   };
 }

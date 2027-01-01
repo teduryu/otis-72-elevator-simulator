@@ -109,6 +109,7 @@ export class TelemetryHud {
     this.floorButtons = new Map();
     this.relayEls = new Map();
     this.shaftMode = 'cutaway';
+    this.fasciaVisible = false;
     this.qualityIdx = 0;
     this.hudHidden = false;
     this.activeMobileSheet = null;
@@ -385,6 +386,18 @@ export class TelemetryHud {
         if (this.sceneView) this.sceneView.setShaftMode(this.shaftMode);
         shaftBtn.textContent =
           this.shaftMode === 'cutaway' ? '昇降路壁: カット表示 (ON)' : '昇降路壁: ワイヤーフレームのみ';
+      });
+    }
+
+    const fasciaBtn = document.getElementById('btn-fascia-mode');
+    if (fasciaBtn) {
+      fasciaBtn.addEventListener('click', () => {
+        this.fasciaVisible = !this.fasciaVisible;
+        if (this.sceneView && typeof this.sceneView.setFasciaVisible === 'function') {
+          this.sceneView.setFasciaVisible(this.fasciaVisible);
+        }
+        fasciaBtn.textContent = this.fasciaVisible ? '乗場幕板 (ファシア): ON' : '乗場幕板 (ファシア): OFF';
+        fasciaBtn.classList.toggle('active', this.fasciaVisible);
       });
     }
 

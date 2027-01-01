@@ -156,12 +156,15 @@ export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWor
   const dynamicLegs = [];
   for (let i = 0; i < ropeCount; i += 1) {
     const xOff = -halfSpan + i * pitch;
+    // Align dynamic legs onto exact 2 * pitch double-wrap grooves on #72 Drive & Secondary sheaves
+    const gxDriveEntry = driveWorldPos.x - (5.5 * pitch) + (i * 2) * pitch;
+    const gxSecExit = driveWorldPos.x - (5.5 * pitch) + (i * 2 + 1) * pitch + secAxialOffset;
     const leg1 = new THREE.Mesh(unitCyl, ropeMat); // Car dead-end -> Car crosshead (+Z)
     const leg2 = new THREE.Mesh(unitCyl, ropeMat); // Car crosshead (-Z) -> #72 Drive front tangent
     const leg3 = new THREE.Mesh(unitCyl, ropeMat); // Secondary rear tangent -> CWT sheave (+Z)
     const leg4 = new THREE.Mesh(unitCyl, ropeMat); // CWT sheave (-Z) -> CWT dead-end
     root.add(leg1, leg2, leg3, leg4);
-    dynamicLegs.push({ xOff, leg1, leg2, leg3, leg4 });
+    dynamicLegs.push({ xOff, gxDriveEntry, gxSecExit, leg1, leg2, leg3, leg4 });
 
     // Static double-wrap transfer strands between #72 Drive Sheave & φ28" Secondary Sheave
     // Groove set A (first wrap) and Groove set B (second wrap, shifted by 1/2 pitch on secondary)
@@ -228,20 +231,20 @@ export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWor
       const cwtSheaveY = m.counterweightY + cwtSheaveLocalY;
 
       for (let i = 0; i < dynamicLegs.length; i += 1) {
-        const { xOff, leg1, leg2, leg3, leg4 } = dynamicLegs[i];
+        const { xOff, gxDriveEntry, gxSecExit, leg1, leg2, leg3, leg4 } = dynamicLegs[i];
 
         // 1. Car dead-end hitch -> Car crosshead sheave (+Z side)
         pA.set(xOff, hitchY - 0.12, carHitchZ);
         pB.set(xOff, carSheaveY, carCrossR * 0.92);
         orientSegment(leg1, pA, pB);
 
-        // 2. Car crosshead sheave (-Z side) -> #72 Drive Sheave front tangent
+        // 2. Car crosshead sheave (-Z side) -> #72 Drive Sheave front tangent (wrap 0 groove)
         pA.set(xOff, carSheaveY, -carCrossR * 0.92);
-        pB.set(driveWorldPos.x + xOff, driveWorldPos.y, driveWorldPos.z + driveRadius * 0.96);
+        pB.set(gxDriveEntry, driveWorldPos.y, driveWorldPos.z + driveRadius * 0.96);
         orientSegment(leg2, pA, pB);
 
-        // 3. Secondary Sheave rear tangent -> CWT top 2:1 sheave (+Z side)
-        pA.set(secWorldPos.x + xOff, secWorldPos.y, secWorldPos.z - secRadius * 0.96);
+        // 3. Secondary Sheave rear tangent (wrap 1 groove) -> CWT top 2:1 sheave (+Z side)
+        pA.set(gxSecExit, secWorldPos.y, secWorldPos.z - secRadius * 0.96);
         pB.set(xOff, cwtSheaveY, -0.92 + cwtSheaveRadius * 0.92);
         orientSegment(leg3, pA, pB);
 
@@ -265,11 +268,11 @@ export function buildRoping2to1(mats, { elev, driveWorldPos, driveRadius, secWor
         orientSegment(cwtComp, pA, pB);
       }
 
-      // Vertical 2" Selector Tape from Machine Room 6850BJ down to Car Top
+      // Vertical 2" Selector Tape from Machine Room 6850BJ (world X=1.41, Z=-1.18) down to Car Top
       const tapeTopY = elev.machineRoomFloorY;
       const tapeBotY = m.carY + CAR_LANDING_SPEC.cab.interiorHeightYEst.value + 0.2;
       const tapeLen = Math.max(0.2, tapeTopY - tapeBotY);
-      tapeMesh.position.set(1.06, tapeBotY + tapeLen / 2, -0.78);
+      tapeMesh.position.set(1.41, tapeBotY + tapeLen / 2, -1.18);
       tapeMesh.scale.set(1, tapeLen, 1);
 
       // Traveling cable loop hangs naturally as a catenary below min(car, mid-hoistway junction)
