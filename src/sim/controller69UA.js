@@ -191,7 +191,15 @@ export class Controller69UA {
    * Synchronize lower-panel & protection relays directly from physical drive, door,
    * selector, mechanics, and safety-string states across all operating modes.
    */
-  syncAuxiliaryRelays({ dt = 0, drive, door, selector, mechanics = null, safetyStringOpen }) {
+  syncAuxiliaryRelays({
+    dt = 0,
+    drive,
+    door,
+    selector,
+    mechanics = null,
+    safetyStringOpen,
+    mainDisconnectOpen = false,
+  }) {
     const absI = Math.abs(drive.armatureCurrentA || 0);
     if (dt > 0) {
       if (absI > this.olPickupCurrentA) {
@@ -224,11 +232,27 @@ export class Controller69UA {
     this.relays.GS = gsClosed;
     this.relays.DL = dlClosed;
     this.relays.TS = tsIntact;
-    this.relays.PR = !this.phaseFault;
-    this.relays.B1 = Boolean(mechanics && mechanics.brakeStage === 'HOLDING');
-    this.relays.OL = this.overloadTripped || absI > this.olPickupCurrentA;
-    this.relays.SF = !this.eStop && !safetyStringOpen && !this.phaseFault && !this.overloadTripped && tsIntact;
-    this.relays.P = this.relays.SF && this.relays.PR;
+    if (mainDisconnectOpen) {
+      this.relays.Y = false;
+      this.relays.DELTA = false;
+      this.relays.DO = false;
+      this.relays.DC = false;
+      this.relays.LU = false;
+      this.relays.LD = false;
+      this.relays.PR = false;
+      this.relays.B1 = false;
+      this.relays.OL = this.overloadTripped;
+      this.relays.SF = false;
+      this.relays.P = false;
+    } else {
+      this.relays.PR = !this.phaseFault;
+      this.relays.B1 = Boolean(
+        mechanics && mechanics.brakeStage === 'HOLDING' && mechanics.brakeCoilCurrentA > 0.5
+      );
+      this.relays.OL = this.overloadTripped || absI > this.olPickupCurrentA;
+      this.relays.SF = !this.eStop && !safetyStringOpen && !this.phaseFault && !this.overloadTripped && tsIntact;
+      this.relays.P = this.relays.SF && this.relays.PR;
+    }
   }
 
   _doorsProvedClosedAndLocked(door) {
@@ -397,6 +421,34 @@ export class Controller69UA {
     const absV = Math.abs(carV);
     const stoppingDist = (absV * absV) / (2 * brakeDecel) + 0.55;
 
+    // A-04: FIRE_PHASE_1 immediately interrupts runs away from recall floor to stop at nearest safe floor
+    if (
+      this.serviceMode === 'FIRE_PHASE_1' &&
+      (this.phase === 'ACCEL' || this.phase === 'CRUISE') &&
+      this.targetFloor !== this.fireRecallFloor
+    ) {
+      const recallY = selector.getFloorY(this.fireRecallFloor);
+      const movingTowardRecall =
+        (this.travelDir > 0 && recallY >= carY) || (this.travelDir < 0 && recallY <= carY);
+      if (movingTowardRecall && Math.abs(recallY - carY) >= stoppingDist) {
+        this.targetFloor = this.fireRecallFloor;
+      } else if (this.travelDir > 0) {
+        for (let f = currentFloor; f <= this.floors; f += 1) {
+          if (selector.getFloorY(f) - carY >= stoppingDist) {
+            this.targetFloor = Math.min(this.targetFloor, f);
+            break;
+          }
+        }
+      } else if (this.travelDir < 0) {
+        for (let f = currentFloor; f >= 1; f -= 1) {
+          if (carY - selector.getFloorY(f) >= stoppingDist) {
+            this.targetFloor = Math.max(this.targetFloor, f);
+            break;
+          }
+        }
+      }
+    }
+
     // Collective-selective intermediate stop pickup during ACCEL/CRUISE if safe braking distance remains
     if (this.phase === 'ACCEL' || this.phase === 'CRUISE') {
       const candidates =
@@ -535,8 +587,14 @@ export class Controller69UA {
         this.setRelaysIdle(true);
         this.clearCallsAt(arrivedFloor);
         this.targetFloor = null;
-        door.requestOpen();
-        this.phase = 'STOPPED_DOOR';
+        if (this.serviceMode === 'FIRE_PHASE_1' && arrivedFloor !== this.fireRecallFloor) {
+          // A-04: Suppress door opening at intermediate non-recall floors and immediately reverse to recall floor
+          this.carCalls.add(this.fireRecallFloor);
+          this.phase = 'IDLE';
+        } else {
+          door.requestOpen();
+          this.phase = 'STOPPED_DOOR';
+        }
       }
     }
   }

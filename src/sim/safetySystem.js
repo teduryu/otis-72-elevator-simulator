@@ -216,6 +216,10 @@ export class SafetySystem {
           this.fgcSparkIntensity = 0;
         }
       }
+    } else if (recoveringWedgesUp && this.fgcEngaged) {
+      // A-08: Hold WEDGE_CLAMPED state while creeping upward until +0.08 m release completes
+      this.fgcStage = 'WEDGE_CLAMPED';
+      this.fgcSparkIntensity = 0;
     } else {
       this.fgcStage = 'RETRACTED';
       this.fgcCarrierForceN = 0;

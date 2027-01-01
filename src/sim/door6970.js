@@ -102,9 +102,14 @@ export class DoorOperator6970A {
   setLandingLock(floor, locked) {
     if (floor < 1 || floor > this.floors) return;
     if (locked) {
-      this.forcedUnlockedFloors.delete(floor);
-      if (floor !== this.activeFloor || this.state === 'CLOSED') {
-        this.landingLocks[floor - 1] = true;
+      if (this.landingDoors[floor - 1].openRatio > 0.01) {
+        this.forcedUnlockedFloors.add(floor);
+        this.landingLocks[floor - 1] = false;
+      } else {
+        this.forcedUnlockedFloors.delete(floor);
+        if (floor !== this.activeFloor || this.state === 'CLOSED') {
+          this.landingLocks[floor - 1] = true;
+        }
       }
     } else {
       this.forcedUnlockedFloors.add(floor);
@@ -242,9 +247,14 @@ export class DoorOperator6970A {
       this.safetyEdgeTimer = Math.max(0, this.safetyEdgeTimer - dt);
     }
 
-    if (!allowOpen && this.state !== 'CLOSED') {
-      // Safety interlock: force closed if car is not leveled
-      this.state = 'CLOSING';
+    if (!allowOpen && this.state !== 'CLOSED' && this.state !== 'LOCKING') {
+      // Safety interlock: force closed if car is not leveled (avoid LOCKING<->CLOSING livelock)
+      if (this.state === 'UNLOCKING') {
+        this.state = 'LOCKING';
+        this.phaseTimer = Math.max(0, this.unlockDuration - this.phaseTimer);
+      } else {
+        this.state = 'CLOSING';
+      }
     }
 
     const prevProgress = this.progress;

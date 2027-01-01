@@ -159,67 +159,48 @@ export class ElevatorSimulation {
 
   // --- Phase 5 Safety Test Sandbox & Inspection Controls ---
 
-  startOverspeedTest() {
-    this.safety.setTestMode('OVERSPEED_TEST');
+  _prepareSandboxTest(testMode, startFloor, loadKg) {
+    this.safety.setTestMode(testMode);
     this.controller.eStop = false;
     this.controller.resetFaults();
+    this.controller.serviceMode = 'NORMAL';
+    this.controller.fireRecallComplete = false;
+    this.controller.targetFloor = null;
     this.suicideCircuitOpen = false;
     this.mainDisconnectOpen = false;
     this.manualBrakeReleased = false;
+    this.mechanics.setOilContamination(false);
     this.selector.setTapeBroken(false);
     this.controller.carCalls.clear();
     this.controller.hallUpCalls.clear();
     this.controller.hallDownCalls.clear();
     this.controller.setRelaysIdle(true);
-    this.controller.phase = 'OVERSPEED_TEST';
+    this.controller.phase = testMode;
     this.door.resetLocks();
-    // Place full-load car at 9F and release brake for overspeed free-fall/runaway test
-    this.mechanics.setPassengerLoad(1588);
-    this.mechanics.carY = this.selector.getFloorY(9);
+    this.mechanics.setPassengerLoad(loadKg);
+    this.mechanics.carY = this.selector.getFloorY(startFloor);
     this.mechanics.carV = 0;
     this.drive.mgState = 'DELTA_RUN';
     this.drive.mgRpm = 1800;
+    this.drive.armatureCurrentA = 0;
+    this.drive.shuntFieldA = 0;
+    this.drive.shuntFieldRate = 0;
     this.selector.update(this.mechanics.carY, this.mechanics.carV);
+  }
+
+  startOverspeedTest() {
+    // Place full-load car at 9F and release brake for overspeed free-fall/runaway test
+    this._prepareSandboxTest('OVERSPEED_TEST', 9, this.mechanics.ratedLoad);
   }
 
   startBufferTest() {
-    this.safety.setTestMode('BUFFER_TEST');
-    this.controller.eStop = false;
-    this.controller.resetFaults();
-    this.selector.setTapeBroken(false);
-    this.controller.carCalls.clear();
-    this.controller.hallUpCalls.clear();
-    this.controller.hallDownCalls.clear();
-    this.controller.setRelaysIdle(true);
-    this.controller.phase = 'BUFFER_TEST';
-    this.door.resetLocks();
     // Place car at 3F, spin up MG, drive downward into Otis 2220 oil buffer at ~500 fpm
-    this.mechanics.setPassengerLoad(1588);
-    this.mechanics.carY = this.selector.getFloorY(3);
-    this.mechanics.carV = 0;
-    this.drive.mgState = 'DELTA_RUN';
-    this.drive.mgRpm = 1800;
-    this.selector.update(this.mechanics.carY, this.mechanics.carV);
+    this._prepareSandboxTest('BUFFER_TEST', 3, this.mechanics.ratedLoad);
   }
 
   startCwtBufferTest() {
-    this.safety.setTestMode('CWT_BUFFER_TEST');
-    this.controller.eStop = false;
-    this.controller.resetFaults();
-    this.selector.setTapeBroken(false);
-    this.controller.carCalls.clear();
-    this.controller.hallUpCalls.clear();
-    this.controller.hallDownCalls.clear();
-    this.controller.setRelaysIdle(true);
-    this.controller.phase = 'CWT_BUFFER_TEST';
-    this.door.resetLocks();
     // Place empty car at 8F and drive upward past 10F so counterweight strikes CWT Otis 2220 buffer
-    this.mechanics.setPassengerLoad(0);
-    this.mechanics.carY = this.selector.getFloorY(8);
-    this.mechanics.carV = 0;
-    this.drive.mgState = 'DELTA_RUN';
-    this.drive.mgRpm = 1800;
-    this.selector.update(this.mechanics.carY, this.mechanics.carV);
+    this._prepareSandboxTest('CWT_BUFFER_TEST', 8, 0);
   }
 
   setInspectionMode(enabled) {
@@ -242,6 +223,13 @@ export class ElevatorSimulation {
 
   resetSafety() {
     this.safety.reset();
+    this.suicideCircuitOpen = false;
+    this.mainDisconnectOpen = false;
+    this.manualBrakeReleased = false;
+    this.mechanics.setOilContamination(false);
+    this.drive.armatureCurrentA = 0;
+    this.drive.shuntFieldA = 0;
+    this.drive.shuntFieldRate = 0;
     this.selector.setTapeBroken(false);
     this.door.resetLocks();
     this.controller.eStop = false;
@@ -357,8 +345,15 @@ export class ElevatorSimulation {
     } else if (this.safety.testMode === 'INSPECTION') {
       // Top-of-Car low-speed Inspection Mode (~75 fpm) gated by GS+DL, E-Stop & safety string
       const doorsSafe = this.door.gateSwitchClosed && this.door.allLandingLocksClosed;
-      const insSafe =
-        doorsSafe &&
+      const allowFgcCreepUp =
+        this.safety.recoveryStage === 'WEDGE_RELEASE_NEEDED' && this.safety.insCmdDir > 0;
+      const govOrFgcClear =
+        allowFgcCreepUp ||
+        (!this.safety.govElectricalTripped &&
+          !this.safety.govMechanicalTripped &&
+          !this.safety.sosTripped &&
+          !this.safety.fgcEngaged);
+      const insElectricalOk =
         !this.controller.eStop &&
         !this.controller.phaseFault &&
         !this.controller.overloadTripped &&
@@ -366,7 +361,13 @@ export class ElevatorSimulation {
         !this.safety.compSheaveSwitchOpen &&
         !this.safety.govTensionSwitchOpen &&
         !this.selector.slackTapeSwitchOpen;
-      mgRunCmd = !this.safety.pitStopOpen && !this.controller.phaseFault;
+      const insSafe =
+        doorsSafe &&
+        insElectricalOk &&
+        !this.safety.bufferSwitchTripped &&
+        !this.safety.cwtBufferSwitchTripped &&
+        govOrFgcClear;
+      mgRunCmd = insElectricalOk && !this.safety.bufferSwitchTripped && !this.safety.cwtBufferSwitchTripped;
       const rawInsDir = insSafe ? this.safety.insCmdDir : 0;
       const blockedDown = rawInsDir < 0 && (this.mechanics.carY <= this.selector.bottomFloorY || this.safety.lowerFinalLimitTripped);
       const blockedUp = rawInsDir > 0 && (this.mechanics.carY >= this.selector.topFloorY || this.safety.upperFinalLimitTripped);
@@ -398,9 +399,7 @@ export class ElevatorSimulation {
       this.controller.setRelaysIdle(false);
       this.controller.phase = 'SAFETY_TRIP';
     }
-    if (this.manualBrakeReleased) {
-      brakeEnergized = true;
-    }
+    const manualBrakeReleased = this.manualBrakeReleased;
 
         // 4. Step 6970A door operator & 6940A per-floor interlocks
     const allowOpen = this.safety.testMode === 'NORMAL' && this.selector.isLeveled && Math.abs(this.mechanics.carV) < 0.08;
@@ -423,6 +422,7 @@ export class ElevatorSimulation {
     this.mechanics.step(dt, {
       emTorqueNm: this.drive.getElectromagneticTorque(),
       brakeEnergized,
+      manualBrakeReleased,
       fgcForceUpN: safetyOut.fgcForceUpN,
       bufferForceUpN: safetyOut.bufferForceUpN,
       cwtBufferForceDownCarN: safetyOut.cwtBufferForceDownCarN,
@@ -440,11 +440,13 @@ export class ElevatorSimulation {
       selector: this.selector,
       mechanics: this.mechanics,
       safetyStringOpen: safetyOut.safetyStringOpen,
+      mainDisconnectOpen: this.mainDisconnectOpen,
     });
   }
 
   update(frameDt) {
-    const clamped = Math.min(0.1, Math.max(0, frameDt));
+    if (!Number.isFinite(frameDt) || frameDt <= 0) return;
+    const clamped = Math.min(0.1, frameDt);
     this.accumulator += clamped;
     while (this.accumulator >= this.fixedDt) {
       this.stepFixed(this.fixedDt);
