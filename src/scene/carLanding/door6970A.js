@@ -32,7 +32,7 @@ export function buildDoorOperator6970A(mats) {
   root.add(opGroup);
 
   const hangerTrack = new THREE.Mesh(new THREE.BoxGeometry(openW * 1.92, 0.055, 0.04), mats.darkSteel);
-  hangerTrack.position.set(0, -0.14, 0.18);
+  hangerTrack.position.set(0, -0.14, 0.27);
   opGroup.add(hangerTrack);
 
   // Cast-iron gear reducer housing (center-left)
@@ -92,19 +92,27 @@ export function buildDoorOperator6970A(mats) {
   const driveRod = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1, 8), mats.machinedSteel);
   opGroup.add(driveRod);
 
-  // F-24: V-belt loop connecting motor pulley and reducer flywheel
-  const vBelt = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.014, 0.018), mats.carbonBrush);
+  // F-24 / A-30: Exact tangent V-belt loop connecting motor pulley (r=0.068) & reducer flywheel (r=0.095)
+  const beltDx = 0.36;
+  const beltR1 = 0.068;
+  const beltR2 = 0.095;
+  const beltAngle = Math.asin((beltR2 - beltR1) / beltDx);
+  const beltLen = Math.sqrt(beltDx * beltDx - (beltR2 - beltR1) ** 2);
+  const beltMidY = (beltR1 + beltR2) * 0.5;
+  const vBelt = new THREE.Mesh(new THREE.BoxGeometry(beltLen, 0.014, 0.018), mats.carbonBrush);
   vBelt.name = 'Operator_VBelt';
-  vBelt.position.set(-0.55, 0.072, 0);
+  vBelt.position.set(-0.55, 0.02 + beltMidY, 0);
+  vBelt.rotation.z = beltAngle;
   opGroup.add(vBelt);
-  const vBeltLower = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.014, 0.018), mats.carbonBrush);
-  vBeltLower.position.set(-0.55, -0.032, 0);
+  const vBeltLower = new THREE.Mesh(new THREE.BoxGeometry(beltLen, 0.014, 0.018), mats.carbonBrush);
+  vBeltLower.position.set(-0.55, 0.02 - beltMidY, 0);
+  vBeltLower.rotation.z = -beltAngle;
   opGroup.add(vBeltLower);
 
-  // F-24: Left-door synchronization link across center-opening header
+  // F-24 / A-30: Left-door synchronization link across center-opening header (translates with door motion)
   const syncLink = new THREE.Mesh(new THREE.BoxGeometry(openW * 0.92, 0.016, 0.016), mats.machinedSteel);
   syncLink.name = 'DoorSyncLink_Left';
-  syncLink.position.set(0, -0.09, 0.14);
+  syncLink.position.set(0, -0.09, 0.23);
   opGroup.add(syncLink);
 
   // F-24: Cam switch box & Car Gate Switch (GS) housing
@@ -129,7 +137,8 @@ export function buildDoorOperator6970A(mats) {
 
   function createDoorPanel(side) {
     const g = new THREE.Group();
-    g.position.set(side * (panelW / 2), 0, d / 2 + 0.04);
+    // A-26: Car door plane at z = d/2 + 0.13 (0.97 m) -> 43 mm clearance to landing door rear face
+    g.position.set(side * (panelW / 2), 0, d / 2 + 0.13);
 
     const leaf = new THREE.Mesh(new THREE.BoxGeometry(panelW - 0.008, openH, 0.042), doorMat);
     leaf.position.y = openH / 2;
@@ -164,10 +173,10 @@ export function buildDoorOperator6970A(mats) {
   const leftDoor = createDoorPanel(-1);
   const rightDoor = createDoorPanel(1);
 
-  // Otis Clutch / Retiring Cam Vane on Right Door Panel (engages 6940A landing interlock rollers)
+  // Otis Clutch / Retiring Cam Vane on Right Door Panel (aligned with 6940A pick-up rollers at world x=0.06, z=0.995)
   const vaneGroup = new THREE.Group();
-  vaneGroup.position.set(-panelW * 0.32, openH - 0.08, 0.04);
-  const vaneBlade = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.36, 0.025), mats.brass);
+  vaneGroup.position.set(-panelW / 2 + 0.06, openH - 0.02, 0.018);
+  const vaneBlade = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.26, 0.02), mats.brass);
   vaneGroup.add(vaneBlade);
   rightDoor.group.add(vaneGroup);
 
@@ -207,7 +216,7 @@ export function buildDoorOperator6970A(mats) {
       const pinX = -0.22 + Math.sin(dState.crankAngleRad) * crankLen;
       const pinY = 0.02 + Math.cos(dState.crankAngleRad) * crankLen;
       _pA.set(pinX, pinY, 0.14);
-      _pB.set(panelW / 2 + offset - 0.12, -0.1, 0.16);
+      _pB.set(panelW / 2 + offset - 0.12, -0.1, 0.25);
       _dir.subVectors(_pB, _pA);
       const len = _dir.length();
       _mid.addVectors(_pA, _pB).multiplyScalar(0.5);
@@ -215,9 +224,12 @@ export function buildDoorOperator6970A(mats) {
       driveRod.scale.set(1, len, 1);
       driveRod.quaternion.setFromUnitVectors(_up, _dir.normalize());
 
-      // Strict 2-stage retiring cam vane expansion (spreads rollers BEFORE panels begin sliding)
+      // Translate left-door sync link cleanly with panel opening
+      syncLink.position.x = -offset * 0.5;
+
+      // Strict 2-stage retiring cam vane expansion (engages 6940A rollers BEFORE panels begin sliding)
       const spread = dState.vaneSpreadRatio ?? (dState.vaneEngaged ? 1 : 0);
-      vaneGroup.position.z = 0.04 + spread * 0.032;
+      vaneGroup.position.z = 0.018 + spread * 0.018;
 
       // Safety edge astragal visual retraction & amber warning highlight on reversal
       const gsClosed = Boolean(dState.gateSwitchClosed ?? dState.interlockClosed);

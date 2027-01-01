@@ -102,21 +102,7 @@ export function buildHoistwayShaft(mats, { elev }) {
     landing.position.set(0, y - 0.07, d / 2 + 0.575);
     root.add(landing);
 
-    // Grooved brushed-aluminum landing door sill
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.22, 0.025, 0.14), mats.machinedSteel);
-    sill.position.set(0, y + 0.012, d / 2 + 0.04);
-    root.add(sill);
-
-    // Steel hoistway entrance frame (left jamb, right jamb, transom header)
-    for (const sx of [-1, 1]) {
-      const jamb = new THREE.Mesh(new THREE.BoxGeometry(jambW, doorH + 0.1, 0.12), mats.darkSteel);
-      jamb.position.set(sx * (doorW / 2 + jambW / 2), y + (doorH + 0.1) / 2, d / 2 + 0.04);
-      root.add(jamb);
-    }
-    const header = new THREE.Mesh(new THREE.BoxGeometry(doorW + jambW * 2, 0.14, 0.12), mats.darkSteel);
-    header.position.set(0, y + doorH + 0.07, d / 2 + 0.04);
-    root.add(header);
-
+    // A-27: Landing sills, jambs, and headers are owned exclusively by landingFixtures.js (zero Z-fighting)
     // Right-side architectural hall pier (+X) so Otis 2040/TD74 Hall Touch Stations mount flush on wall
     const rightPier = new THREE.Mesh(new THREE.BoxGeometry(pierW, doorH + 0.32, 0.08), pierMat);
     rightPier.position.set(doorW / 2 + jambW + pierW / 2 - 0.01, y + (doorH + 0.32) / 2, d / 2 + 0.04);

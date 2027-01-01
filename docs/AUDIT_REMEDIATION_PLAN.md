@@ -51,14 +51,14 @@
 - [x] **A-25** `[MEDIUM]` Configure real `castShadow`/`receiveShadow` and full-shaft shadow camera frustum when `setQualityMode('high')` is active.
 
 ### PR-Fix-4: Car, Landing, Tour & glTF Export (`A-26`..`A-33`)
-- [ ] **A-26** `[HIGH]` Reduce car-to-landing door Z gap to realistic ~35–45 mm clearance and align 6970A retiring cam vane with 6940A pick-up rollers.
-- [ ] **A-27** `[HIGH]` Remove duplicate landing sills, jambs, and headers between `landingFixtures.js` and `hoistwayShaft.js` to eliminate Z-fighting.
-- [ ] **A-28** `[MEDIUM]` Parent landing-door astragal to `leftLeaf` and add 6178A hanger brackets & rollers.
-- [ ] **A-29** `[MEDIUM]` Lower `CrossheadDataPlate` flush onto crosshead beam and move 1F 2040 trigger tube clear of `rightPier`.
-- [ ] **A-30** `[MEDIUM]` Fix 6970A V-belt tangent geometry and translate `DoorSyncLink_Left` with door motion.
-- [ ] **A-31** `[MEDIUM]` Drive 1F Fire Recall jewel emissive, add 2F–10F HPI floor CanvasTexture displays, and enclose `COP_PhoneBox` within `copPanel`.
-- [ ] **A-32** `[LOW]` Offset `cartop` camera preset outside landing slab footprint so it never clips slabs during travel.
-- [ ] **A-33** `[LOW]` Wrap `gltfExporter.js` dynamic import and download in `try/catch` with localized error reporting.
+- [x] **A-26** `[HIGH]` Reduce car-to-landing door Z gap to realistic ~35–45 mm clearance and align 6970A retiring cam vane with 6940A pick-up rollers.
+- [x] **A-27** `[HIGH]` Remove duplicate landing sills, jambs, and headers between `landingFixtures.js` and `hoistwayShaft.js` to eliminate Z-fighting.
+- [x] **A-28** `[MEDIUM]` Parent landing-door astragal to `leftLeaf` and add 6178A hanger brackets & rollers.
+- [x] **A-29** `[MEDIUM]` Lower `CrossheadDataPlate` flush onto crosshead beam and move 1F 2040 trigger tube clear of `rightPier`.
+- [x] **A-30** `[MEDIUM]` Fix 6970A V-belt tangent geometry and translate `DoorSyncLink_Left` with door motion.
+- [x] **A-31** `[MEDIUM]` Drive 1F Fire Recall jewel emissive, add 2F–10F HPI floor CanvasTexture displays, and enclose `COP_PhoneBox` within `copPanel`.
+- [x] **A-32** `[LOW]` Offset `cartop` camera preset outside landing slab footprint so it never clips slabs during travel.
+- [x] **A-33** `[LOW]` Wrap `gltfExporter.js` dynamic import and download in `try/catch` with localized error reporting.
 
 ### PR-Fix-5: Contract Tests, Remaining LOW Polish & Docs (`A-34`..`A-45`)
 - [ ] **A-34** `[HIGH]` Add `tests/auditContracts.test.js` enforcing HUD enum parity, raycast mesh collection, PBR map usage, and headless 3D builder smoke tests.
