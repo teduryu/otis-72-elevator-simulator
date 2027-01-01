@@ -320,7 +320,7 @@ export function buildCarSlingAndCab(mats, { elev }) {
   const toeGuard = new THREE.Mesh(new THREE.BoxGeometry(doorW + 0.12, toeGuardH, 0.018), mats.darkSteel);
   toeGuard.name = 'ToeGuard_1220mm';
   toeGuard.position.set(0, -toeGuardH / 2 - 0.04, d / 2 + 0.05);
-  root.add(toeGuard);
+  cabBodyGroup.add(toeGuard);
 
   const crossheadPlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.012), mats.brass);
   crossheadPlate.name = 'CrossheadDataPlate';
@@ -622,10 +622,11 @@ export function buildCarSlingAndCab(mats, { elev }) {
       tocDnMat.emissive.setHex(insDir < 0 ? 0x38bdf8 : 0x000000);
 
       // Light up 2040/TD74 neon-orange COP buttons with unified 60 Hz cold-cathode shimmer
+      const NEON_RGB = [1.0, 0.37, 0.1];
       const copShimmer = 0.84 + 0.16 * Math.sin(snap.simTime * 377.0);
       for (const [floor, mat] of copButtonMats.entries()) {
         if (ctrl.carCalls.includes(floor)) {
-          mat.emissive.setRGB(1.0 * copShimmer, 0.37 * copShimmer, 0.1 * copShimmer);
+          mat.emissive.setRGB(NEON_RGB[0] * copShimmer, NEON_RGB[1] * copShimmer, NEON_RGB[2] * copShimmer);
         } else {
           mat.emissive.setHex(0x000000);
         }

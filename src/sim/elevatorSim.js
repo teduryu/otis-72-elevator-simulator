@@ -430,7 +430,7 @@ export class ElevatorSimulation {
       govJawClamped: this.safety.govMechanicalTripped,
     });
 
-    this.selector.update(this.mechanics.carY, this.mechanics.carV);
+    this.selector.update(this.mechanics.carY, this.mechanics.carV, this.controller.targetFloor);
 
     // 7. Sync lower-panel & protection 69UA relays (Y, DELTA, DO, DC, LU, LD, SF, DL, GS, OL, P, B1, PR, TS)
     this.controller.syncAuxiliaryRelays({

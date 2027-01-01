@@ -1,6 +1,6 @@
 /**
  * Stage 4: 3D Direct Interaction Dispatcher & Label Formatter.
- * Pure JS (zero Three.js imports) so all 8 interactive 3D controls can be
+ * Pure JS (zero Three.js imports) so all 14 interactive 3D controls can be
  * verified headlessly in Node.js regression tests.
  */
 

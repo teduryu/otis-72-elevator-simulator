@@ -294,6 +294,17 @@ export class TelemetryHud {
       });
     }
 
+    const cwtBufferBtn = document.getElementById('btn-test-cwt-buffer');
+    if (cwtBufferBtn) {
+      cwtBufferBtn.addEventListener('click', () => {
+        if (this.tour && this.tour.active) this.tour.stop();
+        this.sim.startCwtBufferTest();
+        this._syncLoadUi(0);
+        this._selectCamera('pit');
+        this._closeMobileSheets();
+      });
+    }
+
     const insModeBtn = document.getElementById('btn-ins-mode');
     const insUpBtn = document.getElementById('btn-ins-up');
     const insDownBtn = document.getElementById('btn-ins-down');

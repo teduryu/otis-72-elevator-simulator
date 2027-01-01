@@ -488,6 +488,7 @@ export class DoorOperator6970A {
       dashpotStrokeRatio: this.dashpotStrokeRatio,
       safetyEdgeTriggered: this.safetyEdgeTimer > 0,
       nudging: this.nudging,
+      nudgingBuzzer: this.nudging && this.state === 'CLOSING',
       obstructionTimer: this.obstructionTimer,
       electronicDetectorObstructed: this.electronicDetectorObstructed,
       doorSpeedMps: this.doorSpeedMps,

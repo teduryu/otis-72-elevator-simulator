@@ -398,19 +398,20 @@ export function buildLandingFixtures(mats, { elev }) {
         // 2040/TD74 Hall call neon-orange halo lamps + 1F internal cold-cathode tube 60 Hz flicker
         const upLit = ctrl.hallUpCalls.includes(fa.floorNum);
         const dnLit = ctrl.hallDownCalls.includes(fa.floorNum);
+        const NEON_RGB = [1.0, 0.37, 0.1];
         if (upLit) {
-          fa.upMat.emissive.setRGB(1.0 * neonShimmer, 0.37 * neonShimmer, 0.1 * neonShimmer);
+          fa.upMat.emissive.setRGB(NEON_RGB[0] * neonShimmer, NEON_RGB[1] * neonShimmer, NEON_RGB[2] * neonShimmer);
         } else {
           fa.upMat.emissive.setHex(0x000000);
         }
         if (dnLit) {
-          fa.dnMat.emissive.setRGB(1.0 * neonShimmer, 0.37 * neonShimmer, 0.1 * neonShimmer);
+          fa.dnMat.emissive.setRGB(NEON_RGB[0] * neonShimmer, NEON_RGB[1] * neonShimmer, NEON_RGB[2] * neonShimmer);
         } else {
           fa.dnMat.emissive.setHex(0x000000);
         }
         if (fa.tubeMat) {
           if (upLit || ctrl.carCalls.includes(1)) {
-            fa.tubeMat.emissive.setRGB(1.0 * neonShimmer, 0.36 * neonShimmer, 0.08 * neonShimmer);
+            fa.tubeMat.emissive.setRGB(NEON_RGB[0] * neonShimmer, NEON_RGB[1] * neonShimmer, NEON_RGB[2] * neonShimmer);
           } else {
             fa.tubeMat.emissive.setHex(0x000000);
           }

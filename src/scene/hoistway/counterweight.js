@@ -10,7 +10,7 @@ import * as THREE from 'three';
 export function buildCounterweight(mats, { elev }) {
   const root = new THREE.Group();
   root.name = 'CounterweightAssembly';
-  root.position.set(0, elev.topFloorY, -0.92);
+  root.position.set(0, elev.topFloorY + 1.2, -0.92);
 
   const frameW = 1.44;
   const frameH = 3.2;

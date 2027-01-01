@@ -296,7 +296,7 @@ export class WardLeonardDrive {
       this.windingAmbientTempC + 68 * currentRatio * currentRatio + (this.mgState === 'DELTA_RUN' ? 12 : 0)
     );
     const tauWinding = tempTargetC > this.windingTempC ? this.windingTauHeat : this.windingTauCool;
-    this.windingTempC += ((tempTargetC - this.windingTempC) / tauWinding) * dt;
+    this.windingTempC += (tempTargetC - this.windingTempC) * Math.min(1, dt / tauWinding);
 
     // Cast-iron grid resistor thermal balance: heats during Wye start, acceleration/deceleration & regen
     const wyeHeat = this.mgState === 'WYE_START' ? 0.35 : 0;
@@ -304,7 +304,7 @@ export class WardLeonardDrive {
     const regenHeat = this.isRegenerating ? 0.3 : 0;
     const heatInput = Math.min(1, currentRatio * currentRatio * 0.42 + wyeHeat + fieldStepHeat + regenHeat);
     const tauThermal = heatInput > this.gridResistorTempNorm ? 5.5 : 14.0;
-    this.gridResistorTempNorm += ((heatInput - this.gridResistorTempNorm) / tauThermal) * dt;
+    this.gridResistorTempNorm += (heatInput - this.gridResistorTempNorm) * Math.min(1, dt / tauThermal);
     this.gridResistorTempNorm = Math.max(0, Math.min(1, this.gridResistorTempNorm));
   }
 

@@ -33,12 +33,19 @@ test('PR-E1 F-26: Fire Service Phase I recalls to 1F, cancels calls & holds door
   assert.equal(snapRecall.controller.fireRecallComplete, true);
   assert.ok(snapRecall.door.state === 'OPEN' || snapRecall.door.state === 'OPENING', 'Phase I must hold doors open at 1F');
 
+  // Switch to Fire Phase II -> ignores hall calls, accepts car calls, suppresses auto-close dwell
+  sim.setServiceMode('FIRE_PHASE_2');
+  sim.pressHallCall(4, 1);
+  sim.pressCarCall(4);
+  assert.equal(sim.getSnapshot().controller.hallUpCalls.length, 0, 'Phase II must ignore hall calls');
+  assert.deepEqual(sim.getSnapshot().controller.carCalls, [4], 'Phase II must accept car calls');
+
   // Switch to Independent Service -> ignores hall calls, accepts car calls
   sim.setServiceMode('INDEPENDENT');
   sim.pressHallCall(3, 1);
   sim.pressCarCall(3);
   assert.equal(sim.getSnapshot().controller.hallUpCalls.length, 0, 'Independent mode must ignore hall calls');
-  assert.deepEqual(sim.getSnapshot().controller.carCalls, [3], 'Independent mode must accept car calls');
+  assert.ok(sim.getSnapshot().controller.carCalls.includes(3), 'Independent mode must accept car calls');
 });
 
 test('PR-E1 F-26: MG set auto-shuts down after idle standby and restarts via Y-Delta on next call', () => {
@@ -80,6 +87,12 @@ test('PR-E1 F-27: Fault injection sandbox covers 1LS/2LS failure, Drop Key DL un
   sim.stepFixed(1 / 120);
   assert.equal(sim.getSnapshot().controller.relays.TS, false);
   sim.setSelectorTapeBroken(false);
+
+  // Suicide circuit open fault surfaces in ops snapshot & drive state
+  sim.setSuicideCircuitOpen(true);
+  sim.stepFixed(1 / 120);
+  assert.equal(sim.getSnapshot().ops.suicideCircuitOpen, true);
+  sim.setSuicideCircuitOpen(false);
 
   // Thermal OL trip latches OL
   sim.triggerOverloadFault();

@@ -58,7 +58,7 @@
 
 | 状態 | ID | PR | 重要度 | 領域 | 項目名 | 対象ファイル | 現在の簡略化と実物再現要件 | 
 | ----- | ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
-| `[x]` | **F-10** | PR-B1 | Critical | Audio | カメラ位置・ゾーン別 Spatial Audio ミキシング | `elevatorAudio.js`, `verticalSliceScene.js`, `main.js` | カメラ座標とゾーン（機械室／かご内／かご上／昇降路／ピット／1F ロビー）に応じた距離減衰・壁遮音ローパス・`PannerNode` を実装。 | 
+| `[x]` | **F-10** | PR-B1 | Critical | Audio | カメラ位置・ゾーン別 Spatial Audio ミキシング | `elevatorAudio.js`, `verticalSliceScene.js`, `main.js` | カメラ座標とゾーン（機械室／かご内／かご上／昇降路／ピット／1F ロビー）に応じた距離減衰・壁遮音ローパス・`StereoPannerNode` を実装。 | 
 | `[x]` | **F-11** | PR-B1 | High | Audio | ノイズ系実機音響レイヤー追加 | `elevatorAudio.js` | 共有ホワイトノイズバッファで昇降路風切音（$v^2$ 連動）、DC 整流子ブラシ摩擦 hiss、69UA アーク放電スナップ、ドア敷居走行ランブルを生成。 | 
 | `[x]` | **F-12** | PR-B1 | High | Audio | レール継ぎ目・セレクター・ドア・ブレーキ・ゴング強化 | `elevatorAudio.js` | 既存算出済み `railJointImpulse` を 5.0 m 継ぎ目通過音へ接続。6850BJ クリック、6970A 速度連動音・ダッシュポット・ナッジングブザー、2 段ブレーキ Pick/Drop、真鍮ゴング非整数倍音を追加。 | 
 

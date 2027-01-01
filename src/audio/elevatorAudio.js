@@ -328,6 +328,10 @@ export class ElevatorAudioEngine {
     g.gain.exponentialRampToValueAtTime(0.001, now + duration);
     osc.connect(g);
     this._connectTransientOutput(g, mix);
+    osc.onended = () => {
+      try { osc.disconnect(); } catch {}
+      try { g.disconnect(); } catch {}
+    };
     osc.start(now);
     osc.stop(now + duration + 0.01);
   }
@@ -348,6 +352,11 @@ export class ElevatorAudioEngine {
     src.connect(flt);
     flt.connect(g);
     this._connectTransientOutput(g, mix);
+    src.onended = () => {
+      try { src.disconnect(); } catch {}
+      try { flt.disconnect(); } catch {}
+      try { g.disconnect(); } catch {}
+    };
     src.start(now);
     src.stop(now + duration + 0.01);
   }
@@ -431,6 +440,10 @@ export class ElevatorAudioEngine {
       g.gain.exponentialRampToValueAtTime(0.0008, start + duration);
       osc.connect(g);
       this._connectTransientOutput(g, mix);
+      osc.onended = () => {
+        try { osc.disconnect(); } catch {}
+        try { g.disconnect(); } catch {}
+      };
       osc.start(start);
       osc.stop(start + duration + 0.02);
     }

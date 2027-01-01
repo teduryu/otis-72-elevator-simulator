@@ -120,6 +120,9 @@ export class SafetySystem {
     if (this.fgcEngaged) return false; // Must lift car upward on INS to release FGC wedges first
     this.govMechanicalTripped = false;
     this.govElectricalTripped = false;
+    this.govOverspeedDir = 0;
+    this.fgcTripY = null;
+    this.fgcStopDistanceM = 0;
     this.recoveryStage = 'NONE';
     this._fgcLockY = null;
     return true;

@@ -228,6 +228,18 @@ export class TractionMechanics {
     // Decay transient impulse & compensating float even when stationary
     this.railJointImpulse *= Math.max(0, 1 - dt * 16.0);
 
+    const updateStaticTensionsAndZeroOmega = () => {
+      this.tensionCarSideN = Math.max(1, (totalCarMass * G_STD) / this.ropingRatio);
+      this.tensionCwtSideN = Math.max(1, (this.counterweightMass * G_STD) / this.ropingRatio);
+      const tHigh = Math.max(this.tensionCarSideN, this.tensionCwtSideN);
+      const tLow = Math.min(this.tensionCarSideN, this.tensionCwtSideN);
+      this.tractionRatio = tHigh / tLow;
+      this.tractionLimit = Math.exp(this.grooveMu * this.wrapAngleRad);
+      this.tractionSlipActive = false;
+      this.ropeSlipVelMps = 0;
+      this.driveSheaveOmegaRadS = 0;
+    };
+
     // Static hold when FGC wedges are locked on the T140-1/B rail and car reaches standstill
     if (fgcForceUpN > 0 && Math.abs(this.carV) < 0.04) {
       this.carV = 0;
@@ -236,6 +248,7 @@ export class TractionMechanics {
       this.governorRopeV = 0;
       this.compSheaveFloatM += (0 - this.compSheaveFloatM) * Math.min(1, dt * 6.0);
       this.flyballAngleRad += (0.08 - this.flyballAngleRad) * Math.min(1, dt * 8);
+      updateStaticTensionsAndZeroOmega();
       return;
     }
 
@@ -252,6 +265,7 @@ export class TractionMechanics {
         this.governorRopeV = 0;
         this.compSheaveFloatM += (0 - this.compSheaveFloatM) * Math.min(1, dt * 6.0);
         this.flyballAngleRad += (0.08 - this.flyballAngleRad) * Math.min(1, dt * 8);
+        updateStaticTensionsAndZeroOmega();
         return;
       }
       const brakeSign = driveOmega !== 0 ? -Math.sign(driveOmega) : -Math.sign(netTorque);
@@ -370,6 +384,7 @@ export class TractionMechanics {
       ropeStretchM: this.ropeStretchM,
       shackleDeflectionM: this.shackleDeflectionM,
       totalElasticDeflectionM: this.totalElasticDeflectionM,
+      driveSheaveOmegaRadS: driveOmega,
       driveRpm,
       secondaryRpm: secRpm,
       rollerGuideRpm: rollerRpm,

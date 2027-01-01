@@ -55,7 +55,7 @@ export class Selector6850BJ {
   /**
    * Update selector mechanical position directly from car elevation Y [m] and velocity [m/s].
    */
-  update(carY, carV = 0) {
+  update(carY, carV = 0, targetFloor = null) {
     if (this.tapeBroken) {
       // Broken tape decouples carriage/pie-plate tracking and holds TS switch open
       this.slackTapeSwitchOpen = true;
@@ -94,14 +94,15 @@ export class Selector6850BJ {
     this.downLevelContact = this.inLevelingZone && this.levelErrorM < -this.relevelDeadbandM;
     this.relevelRequired = this.upLevelContact || this.downLevelContact;
 
-    // F-16: Discrete 6850BJ slowdown cam stages (4 steps inside ~3.4 m approach)
-    if (minAbsErr <= 0.18) {
+    // F-16 / A-38: Discrete 6850BJ slowdown cam stages relative to targetFloor when active (step 4 reachable > 2.4 m)
+    const camDist = targetFloor != null ? Math.abs(this.getFloorY(targetFloor) - carY) : minAbsErr;
+    if (camDist <= 0.18) {
       this.slowdownCamStep = 0;
-    } else if (minAbsErr <= 0.75) {
+    } else if (camDist <= 0.75) {
       this.slowdownCamStep = 1;
-    } else if (minAbsErr <= 1.5) {
+    } else if (camDist <= 1.5) {
       this.slowdownCamStep = 2;
-    } else if (minAbsErr <= 2.4) {
+    } else if (camDist <= 2.4) {
       this.slowdownCamStep = 3;
     } else {
       this.slowdownCamStep = this.camSlowdownSteps;
