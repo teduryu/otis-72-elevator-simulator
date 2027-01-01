@@ -237,11 +237,27 @@ export function buildSelector6850BJ(mats, { mrY }) {
       piePlateGroup.rotation.x = advAngle;
       carRefGroup.rotation.x = sel.piePlateAngleRad;
       sprocket.rotation.z = -sel.piePlateAngleRad * 0.5;
-      lowerSprocket.rotation.z = -sel.piePlateAngleRad * 0.55;
+      lowerSprocket.rotation.z = -sel.piePlateAngleRad * 0.5;
       carriageGroup.position.y = 0.24 + sel.carriageRatio * 1.48;
 
-      // Scroll perforated steel tape holes cleanly in sync with physical tape travel
+      // Scroll perforated steel tape holes & drive chain links cleanly in sync with tape travel
       tapeTex.offset.y = -(sel.tapeOffsetM * 1.8) % 1;
+      const halfChain = chainLinksCount / 2;
+      const chainSpan = fH - 0.2;
+      const chainPhase = (((sel.tapeOffsetM * 0.35) % chainSpan) + chainSpan) % chainSpan;
+      for (let i = 0; i < chainLinksCount; i += 1) {
+        const side = i < halfChain ? -1 : 1;
+        const step = i % halfChain;
+        const baseOffset = step * (chainSpan / halfChain);
+        const offset = side < 0
+          ? (baseOffset + chainPhase) % chainSpan
+          : ((baseOffset - chainPhase) % chainSpan + chainSpan) % chainSpan;
+        cDummy.position.set(-0.18 + side * 0.068, 0.2 + offset, -0.22);
+        cDummy.rotation.set(0, 0, 0);
+        cDummy.updateMatrix();
+        chainLinks.setMatrixAt(i, cDummy.matrix);
+      }
+      chainLinks.instanceMatrix.needsUpdate = true;
 
       // 6839W1 brush wipers deflect slightly as they ride across each floor contact bar
       const camDefl = sel.floorCamDeflection ?? 0;

@@ -144,7 +144,7 @@ export function createMachineRoomMaterials() {
   const hazardTex = createHazardStripeTexture();
   const concreteTex = createConcreteTexture();
 
-  return {
+  const mats = {
     otisGreen: new THREE.MeshStandardMaterial({
       color: MACHINE_72_SPEC.paintColorHex.value,
       metalness: 0.38,
@@ -258,6 +258,10 @@ export function createMachineRoomMaterials() {
       roughness: 0.65,
     }),
   };
+  if (typeof document !== 'undefined') {
+    attachIndustrialPbrMaps(mats);
+  }
+  return mats;
 }
 
 /**
@@ -300,6 +304,7 @@ function createIndustrialBumpAndRoughnessMaps() {
 }
 
 export function attachIndustrialPbrMaps(mats) {
+  if (typeof document === 'undefined') return mats;
   const { bumpMap, roughnessMap } = createIndustrialBumpAndRoughnessMaps();
   for (const key of ['castIron', 'otisGreen', 'otisGreenDark', 'darkSteel']) {
     if (mats[key]) {

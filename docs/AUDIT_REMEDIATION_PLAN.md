@@ -43,12 +43,12 @@
 - [x] **A-19** `[MEDIUM]` Fix manual brake release drop-clunk suppression when `relays.BK` is false.
 
 ### PR-Fix-3: Machine Room & Hoistway 3D + PBR (`A-20`..`A-25`)
-- [ ] **A-20** `[HIGH]` Wire `attachIndustrialPbrMaps(mats)` into machine room material initialization (`F-25`).
-- [ ] **A-21** `[HIGH]` Align 2:1 hoist rope X coordinates (`-0.44 m` sheave axis) and `2 * pitch` groove spacing across hitches, wraps, and dynamic legs.
-- [ ] **A-22** `[MEDIUM]` Align 6850BJ selector tape world `(X, Z)` across slab, unify upper/lower sprocket ratios, and animate drive chain.
-- [ ] **A-23** `[MEDIUM]` Animate `discHandle` on main disconnect switch box from `snap.ops.mainDisconnectOpen`.
-- [ ] **A-24** `[MEDIUM]` Expose `setFasciaVisible(visible)` on `VerticalSliceScene` and wire UI toggle.
-- [ ] **A-25** `[MEDIUM]` Configure real `castShadow`/`receiveShadow` and full-shaft shadow camera frustum when `setQualityMode('high')` is active.
+- [x] **A-20** `[HIGH]` Wire `attachIndustrialPbrMaps(mats)` into machine room material initialization (`F-25`).
+- [x] **A-21** `[HIGH]` Align 2:1 hoist rope X coordinates (`-0.44 m` sheave axis) and `2 * pitch` groove spacing across hitches, wraps, and dynamic legs.
+- [x] **A-22** `[MEDIUM]` Align 6850BJ selector tape world `(X, Z)` across slab, unify upper/lower sprocket ratios, and animate drive chain.
+- [x] **A-23** `[MEDIUM]` Animate `discHandle` on main disconnect switch box from `snap.ops.mainDisconnectOpen`.
+- [x] **A-24** `[MEDIUM]` Expose `setFasciaVisible(visible)` on `VerticalSliceScene` and wire UI toggle.
+- [x] **A-25** `[MEDIUM]` Configure real `castShadow`/`receiveShadow` and full-shaft shadow camera frustum when `setQualityMode('high')` is active.
 
 ### PR-Fix-4: Car, Landing, Tour & glTF Export (`A-26`..`A-33`)
 - [ ] **A-26** `[HIGH]` Reduce car-to-landing door Z gap to realistic ~35–45 mm clearance and align 6970A retiring cam vane with 6940A pick-up rollers.

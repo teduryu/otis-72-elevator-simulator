@@ -138,7 +138,18 @@ export class VerticalSliceScene {
     this.scene.add(new THREE.AmbientLight(0xdbe8f5, 0.45));
     const dir = new THREE.DirectionalLight(0xffffff, 1.1);
     dir.position.set(14, 52, 22);
+    dir.target.position.set(0, this.elev.travel * 0.5, 0);
+    dir.shadow.mapSize.width = 2048;
+    dir.shadow.mapSize.height = 2048;
+    dir.shadow.camera.near = 2;
+    dir.shadow.camera.far = 110;
+    dir.shadow.camera.left = -16;
+    dir.shadow.camera.right = 16;
+    dir.shadow.camera.top = 34;
+    dir.shadow.camera.bottom = -34;
+    dir.shadow.bias = -0.0005;
     this.scene.add(dir);
+    this.scene.add(dir.target);
 
     const fill = new THREE.DirectionalLight(0x9ec5e8, 0.42);
     fill.position.set(-12, 30, -16);
@@ -168,18 +179,44 @@ export class VerticalSliceScene {
     this.renderer.setPixelRatio(target);
   }
 
+  _applyShadowFlags(enabled) {
+    const roots = [this.machineRoom?.root, this.hoistway?.root, this.carLanding?.root];
+    for (const root of roots) {
+      if (!root) continue;
+      root.traverse((obj) => {
+        if (!obj.isMesh) return;
+        const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
+        const isTransparent = Boolean(mat && mat.transparent);
+        obj.castShadow = enabled && !isTransparent;
+        obj.receiveShadow = enabled;
+      });
+    }
+  }
+
   setQualityMode(mode) {
     this.dprMode = mode;
     this._applyPixelRatio();
     if (this.renderer && this.renderer.shadowMap) {
       const enableShadows = mode === 'high';
       this.renderer.shadowMap.enabled = enableShadows;
-      if (this._keyDirLight) this._keyDirLight.castShadow = enableShadows;
+      if (this._keyDirLight) {
+        this._keyDirLight.castShadow = enableShadows;
+        if (this._keyDirLight.shadow?.camera?.updateProjectionMatrix) {
+          this._keyDirLight.shadow.camera.updateProjectionMatrix();
+        }
+      }
+      this._applyShadowFlags(enableShadows);
     }
   }
 
   setShaftMode(mode) {
     this.hoistway.setShaftMode(mode);
+  }
+
+  setFasciaVisible(visible) {
+    if (this.hoistway && typeof this.hoistway.setFasciaVisible === 'function') {
+      this.hoistway.setFasciaVisible(Boolean(visible));
+    }
   }
 
   _computePresetPose(mode, carY) {
