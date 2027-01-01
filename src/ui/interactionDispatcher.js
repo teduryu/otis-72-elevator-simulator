@@ -34,7 +34,9 @@ export function formatInteractiveLabel(payload) {
     case 'hallCall':
       return `${payload.floor}F 乗場タッチボタン ${payload.dir > 0 ? '▲ UP' : '▼ DOWN'}`;
     case 'eStop':
-      return 'かご上 非常停止スイッチ (E-STOP)';
+      return payload.location === 'COP'
+        ? 'COP かご内 非常停止ボタン (E-STOP)'
+        : 'かご上 非常停止スイッチ (E-STOP)';
     case 'insToggle':
       return 'かご上 点検切替スイッチ (NORMAL / INS)';
     case 'insUp':

@@ -83,13 +83,18 @@ export class ElevatorAudioEngine {
     this.prevAdvanceStep = 0;
     this._nudgeTimer = 0;
     this._lastUpdateTime = 0;
+    this._suspendTimer = null;
   }
 
   toggle() {
     if (!this.enabled) {
+      if (this._suspendTimer) {
+        clearTimeout(this._suspendTimer);
+        this._suspendTimer = null;
+      }
       this._init();
-      if (this.ctx && this.ctx.state === 'suspended') {
-        this.ctx.resume();
+      if (this.ctx && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+        Promise.resolve(this.ctx.resume()).catch(() => {});
       }
       this.enabled = true;
       this._syncSeeded = false;
@@ -100,6 +105,14 @@ export class ElevatorAudioEngine {
       this.enabled = false;
       if (this.masterGain && this.ctx) {
         this.masterGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.04);
+        if (typeof this.ctx.suspend === 'function') {
+          this._suspendTimer = setTimeout(() => {
+            this._suspendTimer = null;
+            if (!this.enabled && this.ctx && this.ctx.state === 'running') {
+              Promise.resolve(this.ctx.suspend()).catch(() => {});
+            }
+          }, 180);
+        }
       }
     }
     return this.enabled;
@@ -549,10 +562,12 @@ export class ElevatorAudioEngine {
     }
 
     // 5. 69UA Contactor Clacks + F-11 Arc-Discharge Snap on relay edges
+    let bkRelayEdgeFired = false;
     for (const [key, val] of Object.entries(ctrl.relays)) {
       const on = Boolean(val);
       if (this.prevRelays[key] !== undefined && this.prevRelays[key] !== on) {
         if (key === 'BK') {
+          bkRelayEdgeFired = true;
           this._playBrakeClunk(on, s.brake);
         } else {
           this._playTransient(on ? 520 : 380, 140, 0.035, 0.16, 'square', s.relays69UA);
@@ -562,12 +577,16 @@ export class ElevatorAudioEngine {
       this.prevRelays[key] = on;
     }
 
-    // Track brake stage transitions even if BK relay was updated externally in a test mock
+    // A-19: Track brake stage transitions (including manual mechanical lever release when BK is false)
     const brakeStageNow = m.brakeStage ?? this.prevBrakeStage;
     if (brakeStageNow !== this.prevBrakeStage) {
-      if (brakeStageNow === 'PICKING' && this.prevBrakeStage === 'SET' && !this.prevRelays.BK) {
+      if (brakeStageNow === 'PICKING' && this.prevBrakeStage === 'SET' && !bkRelayEdgeFired) {
         this._playBrakeClunk(true, s.brake);
-      } else if (brakeStageNow === 'SETTING' && this.prevBrakeStage === 'HOLDING' && this.prevRelays.BK) {
+      } else if (
+        brakeStageNow === 'SETTING' &&
+        (this.prevBrakeStage === 'HOLDING' || this.prevBrakeStage === 'PICKING') &&
+        !bkRelayEdgeFired
+      ) {
         this._playBrakeClunk(false, s.brake);
       }
       this.prevBrakeStage = brakeStageNow;

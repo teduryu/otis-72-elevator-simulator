@@ -455,7 +455,7 @@ export function buildCarSlingAndCab(mats, { elev }) {
 
   const copEStopBtn = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.022, 12), mats.redSafety);
   copEStopBtn.name = 'COP_EStopBtn';
-  copEStopBtn.userData = { interactiveType: 'eStop' };
+  copEStopBtn.userData = { interactiveType: 'eStop', location: 'COP' };
   copEStopBtn.rotation.x = Math.PI / 2;
   copEStopBtn.position.set(copBaseX - 0.045, 1.69, d / 2 - 0.072);
   cabBodyGroup.add(copEStopBtn);

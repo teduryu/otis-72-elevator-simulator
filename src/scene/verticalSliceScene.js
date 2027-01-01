@@ -339,7 +339,16 @@ export class VerticalSliceScene {
     const roots = [this.machineRoom.root, this.hoistway.root, this.carLanding.root];
     for (const root of roots) {
       root.traverse((obj) => {
-        if (obj.isMesh && obj.userData && obj.userData.interactiveType) {
+        if (!obj.isMesh) return;
+        // A-13: Inherit interactiveType from ancestor THREE.Group when not directly on child mesh
+        let carrier = obj;
+        while (carrier && !(carrier.userData && carrier.userData.interactiveType)) {
+          carrier = carrier.parent;
+        }
+        if (carrier && carrier.userData && carrier.userData.interactiveType) {
+          if (!obj.userData || !obj.userData.interactiveType) {
+            obj.userData = { ...(obj.userData || {}), ...carrier.userData };
+          }
           this._interactiveMeshes.push(obj);
         }
       });
