@@ -1,11 +1,12 @@
 import { BUILDING_SPEC } from '../specs/index.js';
 import { LB_TO_KG } from '../specs/units.js';
 
-const RELAY_LABELS = [
+export const RELAY_LABELS = [
   ['MG', 'MG', 'MGセット主電源'],
   ['UP', 'UP', '上昇方向接触器'],
   ['DOWN', 'DN', '下降方向接触器'],
   ['BK', 'BK', '2段階電磁ブレーキ'],
+  ['B1', 'B1', 'ブレーキ開放保持継電器'],
   ['HS', 'HS', '高速運転継電器'],
   ['ACCEL_1', '1A', '1段加速継電器'],
   ['ACCEL_2', '2A', '2段加速継電器'],
@@ -18,53 +19,73 @@ const RELAY_LABELS = [
   ['DC', 'DC', '6970A 閉扉継電器'],
   ['LU', 'LU', '着床微調整 (上昇)'],
   ['LD', 'LD', '着床微調整 (下降)'],
-  ['SF', 'SF', '安全回路継電器'],
+  ['GS', 'GS', 'かご扉ゲートスイッチ'],
   ['DL', 'DL', '6940A ドア施錠確認'],
+  ['SF', 'SF', '安全回路継電器'],
+  ['P', 'P', 'ポテンシャル保護継電器'],
+  ['PR', 'PR', '逆相・欠相保護継電器'],
+  ['TS', 'TS', '6850BJ テープ断線検知'],
   ['OL', 'OL', '過負荷保護継電器'],
 ];
 
-const PHASE_LABELS = {
+export const PHASE_LABELS = {
   IDLE: '待機',
+  WAIT_MG: 'MG起動待ち',
   MG_STARTING: 'MG起動中',
+  CLOSE_DOOR: '閉扉待ち',
+  ACCEL: '加速中',
   ACCELERATING: '加速中',
+  CRUISE: '定速走行',
   CRUISING: '定速走行',
+  DECEL: '減速中',
   DECELERATING: '減速中',
   LEVELING: '着床調整',
   STOPPED_DOOR: 'ドア開閉',
   SAFETY_TRIP: '安全遮断',
   INSPECTION: '点検運転',
+  INS_IDLE: '点検待機',
+  INS_UP: '点検上昇',
+  INS_DOWN: '点検下降',
   OVERSPEED_TEST: '過速度試験',
+  OVERSPEED_RUNAWAY: '過速度暴走',
+  FGC_CLAMPED: '非常止め把持',
   BUFFER_TEST: '緩衝器試験',
+  BUFFER_APPROACH: '緩衝器接近',
+  BUFFER_STRUCK: '緩衝器衝突',
+  CWT_BUFFER_TEST: 'CWT緩衝器試験',
+  CWT_BUFFER_APPROACH: 'CWT緩衝器接近',
+  CWT_BUFFER_STRUCK: 'CWT緩衝器衝突',
 };
 
-const BRAKE_STAGE_LABELS = {
+export const BRAKE_STAGE_LABELS = {
   SET: '制動',
   PICKING: '吸引中',
   HOLDING: '開放保持',
   SETTING: '制動移行',
 };
 
-const DOOR_STATE_LABELS = {
+export const DOOR_STATE_LABELS = {
   CLOSED: '全閉',
   UNLOCKING: '解錠中',
   OPENING: '開扉中',
   OPEN: '全開',
   CLOSING: '閉扉中',
-  RELOCKING: '施錠中',
+  LOCKING: '施錠中',
 };
 
-const MG_STATE_LABELS = {
+export const MG_STATE_LABELS = {
   OFF: '停止',
   WYE_START: 'Y始動',
   DELTA_RUN: 'Δ運転',
   COASTING: '惰性減速',
 };
 
-const TEST_MODE_LABELS = {
+export const TEST_MODE_LABELS = {
   NORMAL: '通常',
   INSPECTION: '点検',
   OVERSPEED_TEST: '過速度試験',
   BUFFER_TEST: '緩衝器試験',
+  CWT_BUFFER_TEST: 'CWT緩衝器試験',
 };
 
 const CAM_HOTKEYS = ['machine', 'brakeComm', 'controller', 'cutaway', 'follow', 'cartop', 'pit', 'landing'];
@@ -524,8 +545,42 @@ export class TelemetryHud {
     document.getElementById('t-door').textContent = `${doorLabel} (${crankDeg}° • ${keVal} ft-lbf${nudgeTag})`;
     document.getElementById('t-lock').textContent = d.interlockClosed ? '施錠 (安全)' : '解錠中';
 
+    const tractionEl = document.getElementById('t-traction');
+    if (tractionEl) {
+      if (m.tractionSlipActive) {
+        tractionEl.textContent = `スリップ中 (${(m.ropeSlipVelMps ?? 0).toFixed(2)} m/s)`;
+        tractionEl.className = 'badge-warn';
+      } else {
+        tractionEl.textContent = `正常 (T1/T2 ${(m.tractionRatio ?? 1).toFixed(2)})`;
+        tractionEl.className = '';
+      }
+    }
+
     const estopBtn = document.getElementById('btn-estop');
     if (estopBtn) estopBtn.classList.toggle('active', Boolean(ctrl.eStop));
+
+    // A-16: Sync active state on service mode & fault injection toggle buttons
+    const modeMap = [
+      ['btn-mode-normal', 'NORMAL'],
+      ['btn-mode-indep', 'INDEPENDENT'],
+      ['btn-mode-fire1', 'FIRE_PHASE_1'],
+      ['btn-mode-fire2', 'FIRE_PHASE_2'],
+    ];
+    for (const [btnId, modeKey] of modeMap) {
+      const btn = document.getElementById(btnId);
+      if (btn) btn.classList.toggle('active', ctrl.serviceMode === modeKey);
+    }
+    const faultSync = [
+      ['btn-fault-suicide', Boolean(snap.ops && snap.ops.suicideCircuitOpen)],
+      ['btn-fault-1ls', Boolean(saf && saf.limits1LS2LSFault)],
+      ['btn-fault-dropkey', Boolean(d.landingLocks && d.landingLocks[3] === false)],
+      ['btn-fault-tape', Boolean(sel && sel.slackTapeSwitchOpen)],
+      ['btn-fault-ol', Boolean(ctrl.overloadTripped)],
+    ];
+    for (const [btnId, active] of faultSync) {
+      const btn = document.getElementById(btnId);
+      if (btn) btn.classList.toggle('active', active);
+    }
 
     if (saf) {
       const isIns = saf.testMode === 'INSPECTION';
@@ -537,9 +592,10 @@ export class TelemetryHud {
       if (insDownBtn) insDownBtn.disabled = !isIns;
 
       const modeName = TEST_MODE_LABELS[saf.testMode] || saf.testMode;
+      const l7sTripped = Boolean(saf.lowerFinalLimitTripped || saf.upperFinalLimitTripped);
       const govStatus = saf.pitStopOpen
         ? 'ピット停止'
-        : saf.l7sTripped
+        : l7sTripped
           ? 'L7S作動'
           : saf.govMechanicalTripped
             ? '機械トリップ'
@@ -554,9 +610,10 @@ export class TelemetryHud {
 
       const fgcEl = document.getElementById('t-fgc');
       if (fgcEl) {
+        const fgcStage = saf.fgcStage || 'RETRACTED';
         fgcEl.textContent = saf.fgcEngaged
-          ? `把持停止 (${saf.fgcStopDistanceIn.toFixed(1)} in)`
-          : '解除 (0.0 in)';
+          ? `把持停止 (${fgcStage} • ${saf.fgcStopDistanceIn.toFixed(1)} in)`
+          : `解除 (${fgcStage})`;
         fgcEl.className = saf.fgcEngaged ? 'badge-warn' : '';
       }
 

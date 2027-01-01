@@ -10,14 +10,14 @@
 | PR | Scope | Items | Status |
 | :--- | :--- | :--- | :--- |
 | **PR-Fix-1** | `src/sim/`, `src/specs/` — Core physics, safety interlocks, door state machine, reset hygiene | `A-01`..`A-12` | `[x]` DONE |
-| **PR-Fix-2** | `verticalSliceScene.js` (Raycast), `src/ui/`, `src/audio/`, `index.html` — 3D click recovery, HUD sync, Audio lifecycle | `A-13`..`A-19` | `[ ]` PENDING |
+| **PR-Fix-2** | `verticalSliceScene.js` (Raycast), `src/ui/`, `src/audio/`, `index.html` — 3D click recovery, HUD sync, Audio lifecycle | `A-13`..`A-19` | `[x]` DONE |
 | **PR-Fix-3** | `src/scene/machineRoom/`, `src/scene/hoistway/` (roping/CWT) — PBR maps, 2:1 rope alignment, 6850BJ, shadows, fascia | `A-20`..`A-25` | `[ ]` PENDING |
 | **PR-Fix-4** | `src/scene/carLanding/`, `hoistwayShaft.js` (sills), `guidedTour.js`, `gltfExporter.js` — Door gap/cam, Z-fighting, fixtures, camera | `A-26`..`A-33` | `[ ]` PENDING |
 | **PR-Fix-5** | `src/` minor polish, `tests/auditContracts.test.js`, `docs/` — Behavioral/contract tests & remaining LOW items | `A-34`..`A-45` | `[ ]` PENDING |
 
 ---
 
-## Itemized Remediation Ledger (`12 / 45` Completed)
+## Itemized Remediation Ledger (`19 / 45` Completed)
 
 ### PR-Fix-1: Sim, Safety, Door & SSOT (`A-01`..`A-12`)
 - [x] **A-01** `[CRITICAL]` Fix `door6970.js` `LOCKING`↔`CLOSING` infinite livelock when `allowOpen=false` (`UNLOCKING` → `LOCKING` directly).
@@ -34,13 +34,13 @@
 - [x] **A-12** `[MEDIUM]` Replace duplicated magic numbers in `src/sim/` (`idleShutdownSec`, `ratedLoad`, `bufferMinY/MaxY`, `cwtTopOffsetM`) with SSOT references.
 
 ### PR-Fix-2: 3D Raycast, HUD & Audio Lifecycle (`A-13`..`A-19`)
-- [ ] **A-13** `[CRITICAL]` Fix `_collectInteractiveMeshes()` to inherit `THREE.Group` `userData.interactiveType` onto child meshes (`mainDisconnect`, `manualBrakeRelease`, `govReset`, lower `pitStop`).
-- [ ] **A-14** `[HIGH]` Align `telemetryHud.js` snapshot keys & enum labels (`lowerFinalLimitTripped || upperFinalLimitTripped`, `LOCKING`, full `PHASE_LABELS` & `TEST_MODE_LABELS`).
-- [ ] **A-15** `[MEDIUM]` Add `GS`, `P`, `B1`, `PR`, `TS` to HUD `#relay-strip` and update `index.html` heading to 24 circuits.
-- [ ] **A-16** `[MEDIUM]` Sync `.active` state on service mode & fault injection buttons and surface traction slip / `fgcStage` in HUD.
-- [ ] **A-17** `[MEDIUM]` Distinguish COP E-Stop vs Top-of-Car E-Stop hover/toast labels in `interactionDispatcher.js`.
-- [ ] **A-18** `[MEDIUM]` Catch `AudioContext.resume()` promise rejections and suspend context after mute fade-out.
-- [ ] **A-19** `[MEDIUM]` Fix manual brake release drop-clunk suppression when `relays.BK` is false.
+- [x] **A-13** `[CRITICAL]` Fix `_collectInteractiveMeshes()` to inherit `THREE.Group` `userData.interactiveType` onto child meshes (`mainDisconnect`, `manualBrakeRelease`, `govReset`, lower `pitStop`).
+- [x] **A-14** `[HIGH]` Align `telemetryHud.js` snapshot keys & enum labels (`lowerFinalLimitTripped || upperFinalLimitTripped`, `LOCKING`, full `PHASE_LABELS` & `TEST_MODE_LABELS`).
+- [x] **A-15** `[MEDIUM]` Add `GS`, `P`, `B1`, `PR`, `TS` to HUD `#relay-strip` and update `index.html` heading to 24 circuits.
+- [x] **A-16** `[MEDIUM]` Sync `.active` state on service mode & fault injection buttons and surface traction slip / `fgcStage` in HUD.
+- [x] **A-17** `[MEDIUM]` Distinguish COP E-Stop vs Top-of-Car E-Stop hover/toast labels in `interactionDispatcher.js`.
+- [x] **A-18** `[MEDIUM]` Catch `AudioContext.resume()` promise rejections and suspend context after mute fade-out.
+- [x] **A-19** `[MEDIUM]` Fix manual brake release drop-clunk suppression when `relays.BK` is false.
 
 ### PR-Fix-3: Machine Room & Hoistway 3D + PBR (`A-20`..`A-25`)
 - [ ] **A-20** `[HIGH]` Wire `attachIndustrialPbrMaps(mats)` into machine room material initialization (`F-25`).
