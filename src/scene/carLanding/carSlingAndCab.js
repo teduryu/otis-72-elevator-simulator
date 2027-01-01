@@ -324,7 +324,7 @@ export function buildCarSlingAndCab(mats, { elev }) {
 
   const crossheadPlate = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.11, 0.012), mats.brass);
   crossheadPlate.name = 'CrossheadDataPlate';
-  crossheadPlate.position.set(0, h + 0.56, 0.16);
+  crossheadPlate.position.set(0, h + 0.16, 0.158);
   root.add(crossheadPlate);
 
   const exitHatch = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.04, 0.42), mats.galvanizedSteel || mats.darkSteel);
@@ -409,8 +409,8 @@ export function buildCarSlingAndCab(mats, { elev }) {
   cabBodyGroup.add(cabWarmLight);
 
   // --- 6. In-Cab Otis 2040/TD74 Electronic Touch COP & IEE Projectional Floor Indicator ---
-  const copPanel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.96, 0.025), mats.brass);
-  copPanel.position.set(doorW / 2 + returnW * 0.5, 1.32, d / 2 - 0.055);
+  const copPanel = new THREE.Mesh(new THREE.BoxGeometry(0.24, 1.04, 0.025), mats.brass);
+  copPanel.position.set(doorW / 2 + returnW * 0.5, 1.30, d / 2 - 0.055);
   cabBodyGroup.add(copPanel);
 
   const copButtonMats = new Map();
@@ -466,9 +466,9 @@ export function buildCarSlingAndCab(mats, { elev }) {
   copAlarmBtn.position.set(copBaseX + 0.045, 1.69, d / 2 - 0.07);
   cabBodyGroup.add(copAlarmBtn);
 
-  const copPhoneBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.09, 0.018), mats.darkSteel);
+  const copPhoneBox = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.08, 0.018), mats.darkSteel);
   copPhoneBox.name = 'COP_PhoneBox';
-  copPhoneBox.position.set(copBaseX, 0.8, d / 2 - 0.068);
+  copPhoneBox.position.set(copBaseX, 0.835, d / 2 - 0.068);
   cabBodyGroup.add(copPhoneBox);
 
   const copKeyGroup = new THREE.Group();

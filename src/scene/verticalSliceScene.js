@@ -240,8 +240,8 @@ export class VerticalSliceScene {
       pos.set(-0.35, mrY + 1.55, 0.95);
       target.set(1.55, mrY + 1.18, -0.12);
     } else if (mode === 'cartop') {
-      pos.set(1.75, carY + 3.25, 2.35);
-      target.set(0, carY + 2.55, 0.45);
+      pos.set(2.45, carY + 3.25, 2.05);
+      target.set(0, carY + 2.55, 0.35);
     } else if (mode === 'pit') {
       pos.set(2.6, 1.65, 2.9);
       target.set(-0.1, 0.85, -0.45);

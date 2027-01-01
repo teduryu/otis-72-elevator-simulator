@@ -410,6 +410,11 @@ export class TelemetryHud {
         btn.textContent = '書き出し中...';
         try {
           if (this.sceneView) await this.sceneView.exportGlb(scope);
+        } catch (err) {
+          console.error('[Otis #72] GLB export failed:', err);
+          if (typeof window !== 'undefined' && typeof window.alert === 'function') {
+            window.alert(err?.message || '.GLB 書き出しに失敗しました。');
+          }
         } finally {
           btn.disabled = false;
           btn.textContent = defaultLabel;
