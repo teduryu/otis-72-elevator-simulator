@@ -74,7 +74,7 @@ export class WardLeonardDrive {
     this.mgShaftAngleRad = 0;
     this.wyeTimer = 0;
     this.idleTimer = 0;
-    this.idleShutdownSec = 45;
+    this.idleShutdownSec = mg.mgIdleShutdownSec.value;
 
     this.shuntFieldA = 0;
     this.shuntFieldRate = 0; // F-15: dI_f / dt for 2nd-order S-curve damping
@@ -184,20 +184,25 @@ export class WardLeonardDrive {
     this.mgCurrentA = kloss.currentA;
     this.mgSlip = kloss.slip;
 
+    const mgRotorInertiaKgM2 = 0.42;
     if (this.mgState === 'WYE_START') {
       this.wyeTimer += dt;
-      // Accelerate rotor using Y-start Kloss torque (33% starting torque, smooth transition to Delta)
-      const accelRpmPerS = Math.max(600, (this.mgTorqueNm / this.mgRatedTorqueNm) * 2600);
-      this.mgRpm = Math.min(1680, this.mgRpm + accelRpmPerS * dt);
+      // A-11: Integrate MG rotor speed directly from Y-start Kloss torque minus bearing drag
+      const dragNm = 3.5 + 0.004 * this.mgRpm;
+      const netTorqueNm = Math.max(0, this.mgTorqueNm - dragNm);
+      const dRpm = ((netTorqueNm / mgRotorInertiaKgM2) * (60 / (2 * Math.PI))) * dt;
+      this.mgRpm = Math.min(1720, this.mgRpm + dRpm);
       if (this.mgRpm >= 1650 && this.wyeTimer >= 1.2) {
         this.mgState = 'DELTA_RUN';
       }
     } else if (this.mgState === 'DELTA_RUN') {
+      // A-11: Integrate MG rotor speed from Delta Kloss torque vs electrical generator shaft load
       const loadFrac = Math.min(1, Math.abs(this.armatureCurrentA) / this.maxLoopCurrent);
-      // During regenerative braking, induction motor runs slightly above synchronous 1800 RPM (negative slip)
-      const regenBoost = this.isRegenerating ? 22 * loadFrac : 0;
-      const targetRpm = this.syncRpm - (this.syncRpm - this.minLoadedRpm) * loadFrac + regenBoost;
-      this.mgRpm += (targetRpm - this.mgRpm) * Math.min(1, dt * 8);
+      const signedLoadTorqueNm = (this.isRegenerating ? -0.65 : 1.0) * this.mgRatedTorqueNm * loadFrac;
+      const dragNm = 4.0;
+      const netTorqueNm = this.mgTorqueNm - signedLoadTorqueNm - dragNm;
+      const dRpm = ((netTorqueNm / mgRotorInertiaKgM2) * (60 / (2 * Math.PI))) * dt;
+      this.mgRpm = Math.max(this.minLoadedRpm - 30, Math.min(this.syncRpm + 35, this.mgRpm + dRpm));
     } else {
       // Realistic heavy rotor coast-down inertia
       this.mgRpm = Math.max(0, this.mgRpm - 320 * dt);

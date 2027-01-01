@@ -33,6 +33,30 @@ export class TractionMechanics {
 
     this.armatureInertia = 42.0;
 
+    // A-02 & A-12: Derive car & CWT oil buffer overtravel bounds directly from SSOT
+    const buf = SAFETY_HOISTWAY_SPEC.oilBuffer;
+    const bufferStrokeM = buf.minStroke500fpm.value;
+    const carPlungerTopY =
+      buf.pedestalHeightEst.value +
+      buf.basePlateThicknessEst.value +
+      buf.cylinderHeightEst.value +
+      bufferStrokeM +
+      buf.headThicknessEst.value;
+    const carBufferContactY = this.elevations.pitFloorY + carPlungerTopY + buf.carStrikerBottomOffsetEst.value;
+    this.bufferMinY = carBufferContactY - bufferStrokeM;
+
+    const cwtPlungerTopY =
+      buf.pedestalHeightEst.value +
+      buf.basePlateThicknessEst.value +
+      buf.cylinderHeightEst.value * buf.cwtBufferScaleEst.value +
+      bufferStrokeM +
+      buf.headThicknessEst.value;
+    const cwtBufferContactY = this.elevations.pitFloorY + cwtPlungerTopY + buf.cwtStrikerBottomOffsetEst.value;
+    this.cwtTopOffsetM = 1.2;
+    this.bufferMaxY =
+      this.elevations.bottomFloorY +
+      (this.elevations.topFloorY + this.cwtTopOffsetM - (cwtBufferContactY - bufferStrokeM));
+
     this.passengerLoadKg = 0;
     this.carY = this.elevations.bottomFloorY;
     this.carV = 0;
@@ -121,7 +145,7 @@ export class TractionMechanics {
   }
 
   getDriveOmegaRadS() {
-    const vRope = this.carV * this.ropingRatio;
+    const vRope = this.carV * this.ropingRatio + this.ropeSlipVelMps;
     return vRope / this.rDrive;
   }
 
@@ -133,6 +157,7 @@ export class TractionMechanics {
     {
       emTorqueNm,
       brakeEnergized,
+      manualBrakeReleased = false,
       fgcForceUpN = 0,
       bufferForceUpN = 0,
       cwtBufferForceDownCarN = 0,
@@ -155,14 +180,18 @@ export class TractionMechanics {
     const dElastic = this.totalElasticDeflectionM - prevTotalElastic;
 
     // 1. 2-Stage Otis #72 Brake Magnet & Leather-Washer Dashpot Dynamics
-    if (brakeEnergized) {
+    // A-05: Manual mechanical release lever lifts shoes without energizing the electrical solenoid coil
+    const brakeLifted = brakeEnergized || manualBrakeReleased;
+    if (brakeLifted) {
       if (this.brakeOpenRatio < 0.94) {
         this.brakeStage = 'PICKING';
-        this.brakeCoilCurrentA += (7.8 - this.brakeCoilCurrentA) * Math.min(1, dt * 18.0);
+        const targetI = brakeEnergized ? 7.8 : 0;
+        this.brakeCoilCurrentA += (targetI - this.brakeCoilCurrentA) * Math.min(1, dt * 18.0);
         this.brakeOpenRatio += (1 - this.brakeOpenRatio) * Math.min(1, dt * 10.5);
       } else {
         this.brakeStage = 'HOLDING';
-        this.brakeCoilCurrentA += (3.4 - this.brakeCoilCurrentA) * Math.min(1, dt * 12.0);
+        const targetI = brakeEnergized ? 3.4 : 0;
+        this.brakeCoilCurrentA += (targetI - this.brakeCoilCurrentA) * Math.min(1, dt * 12.0);
         this.brakeOpenRatio += (1 - this.brakeOpenRatio) * Math.min(1, dt * 6.0);
       }
     } else {
@@ -188,7 +217,7 @@ export class TractionMechanics {
     const gravTorqueNm = gravForceUp * linearFactor;
     const safetyTorqueNm = (fgcForceUpN + bufferForceUpN - cwtBufferForceDownCarN) * linearFactor;
 
-    const driveOmega = this.getDriveOmegaRadS();
+    const driveOmega = (this.carV * this.ropingRatio) / this.rDrive;
     const viscousTorqueNm = -12.0 * driveOmega;
 
     const brakeClampFraction = 1 - this.brakeOpenRatio;
@@ -241,11 +270,11 @@ export class TractionMechanics {
 
     const overtravelMargin = SAFETY_HOISTWAY_SPEC.limitsAndComp.finalLimitOffset.value + 0.05;
     const minY = allowBufferTravel
-      ? this.elevations.pitFloorY + 1.348
+      ? this.bufferMinY
       : this.elevations.bottomFloorY - overtravelMargin;
     // When CWT buffer travel is allowed, car can overtravel upward until CWT buffer hits full 17 in stroke
     const maxY = allowBufferTravel
-      ? this.elevations.topFloorY + 1.15
+      ? this.bufferMaxY
       : this.elevations.topFloorY + overtravelMargin;
     this.carY += this.carV * dt;
     if (this.carY < minY) {
@@ -281,7 +310,7 @@ export class TractionMechanics {
     if (this.tractionRatio > this.tractionLimit && Math.abs(this.carV) > 0.02) {
       this.tractionSlipActive = true;
       const excessRatio = this.tractionRatio - this.tractionLimit;
-      const slipDir = this.tensionCwtSideN > this.tensionCarSideN ? -1 : 1;
+      const slipDir = this.tensionCwtSideN > this.tensionCarSideN ? 1 : -1;
       const targetSlipV = slipDir * Math.min(0.65, excessRatio * 0.45);
       this.ropeSlipVelMps += (targetSlipV - this.ropeSlipVelMps) * Math.min(1, dt * 8.0);
       this.ropeSlipDisplacementM += this.ropeSlipVelMps * dt;
@@ -316,7 +345,7 @@ export class TractionMechanics {
 
   getCounterweightY() {
     const offset = this.carY - this.elevations.bottomFloorY;
-    return this.elevations.topFloorY + 1.2 - offset;
+    return this.elevations.topFloorY + this.cwtTopOffsetM - offset;
   }
 
   getState() {
