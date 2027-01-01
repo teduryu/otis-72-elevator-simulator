@@ -142,9 +142,15 @@ export function computeSourceMix(sourcePos, listener, listenerZone, opts = {}) {
   const pos = (listener && listener.position) || listener || { x: 0, y: 0, z: 0 };
   const fwd = (listener && listener.forward) || { x: 0, y: 0, z: -1 };
 
-  const dx = sourcePos.x - (pos.x ?? 0);
-  const dy = sourcePos.y - (pos.y ?? 0);
-  const dz = sourcePos.z - (pos.z ?? 0);
+  const sx = Number.isFinite(sourcePos?.x) ? sourcePos.x : 0;
+  const sy = Number.isFinite(sourcePos?.y) ? sourcePos.y : 0;
+  const sz = Number.isFinite(sourcePos?.z) ? sourcePos.z : 0;
+  const lx = Number.isFinite(pos?.x) ? pos.x : 0;
+  const ly = Number.isFinite(pos?.y) ? pos.y : 0;
+  const lz = Number.isFinite(pos?.z) ? pos.z : 0;
+  const dx = sx - lx;
+  const dy = sy - ly;
+  const dz = sz - lz;
   const distance = Math.hypot(dx, dy, dz);
 
   // Smooth inverse-distance attenuation clamped to [minGain, maxGain]

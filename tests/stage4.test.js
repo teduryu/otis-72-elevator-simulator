@@ -16,7 +16,7 @@ function stepSec(sim, sec) {
   }
 }
 
-test('Stage 4 Architecture & Tag Audit: all 8 interactiveType targets exist in src/scene/ and stay decoupled from src/sim/', () => {
+test('Stage 4 Architecture & Tag Audit: all 14 interactiveType targets exist in src/scene/ and stay decoupled from src/sim/', () => {
   const sceneFiles = [
     'src/scene/carLanding/carSlingAndCab.js',
     'src/scene/carLanding/door6970A.js',

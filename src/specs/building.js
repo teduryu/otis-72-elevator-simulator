@@ -70,4 +70,4 @@ export function computeBuildingElevations(b = BUILDING_SPEC) {
   });
 }
 
-export { ftToM };
+// Unit conversion helpers are exported directly from ./units.js

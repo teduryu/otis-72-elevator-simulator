@@ -92,6 +92,7 @@ export class Controller69UA {
     this.phaseFault = false;
     this.overloadThermalEnergy = 0;
     this.overloadTripped = false;
+    this.relays.OL = false;
   }
 
   setServiceMode(mode) {
@@ -144,13 +145,21 @@ export class Controller69UA {
     const all = new Set([...this.carCalls, ...this.hallUpCalls, ...this.hallDownCalls]);
     if (all.size === 0) return null;
 
-    // Prefer continuing in current travel direction (collective selective)
+    // Prefer continuing in current travel direction with same-direction hall calls first (collective selective)
     if (this.travelDir > 0) {
+      const sameDirAbove = [...new Set([...this.carCalls, ...this.hallUpCalls])]
+        .filter((f) => f >= currentFloor)
+        .sort((a, b) => a - b);
+      if (sameDirAbove.length > 0) return sameDirAbove[0];
       const above = [...all].filter((f) => f >= currentFloor).sort((a, b) => a - b);
-      if (above.length > 0) return above[0];
+      if (above.length > 0) return above[above.length - 1];
     } else if (this.travelDir < 0) {
+      const sameDirBelow = [...new Set([...this.carCalls, ...this.hallDownCalls])]
+        .filter((f) => f <= currentFloor)
+        .sort((a, b) => b - a);
+      if (sameDirBelow.length > 0) return sameDirBelow[0];
       const below = [...all].filter((f) => f <= currentFloor).sort((a, b) => b - a);
-      if (below.length > 0) return below[0];
+      if (below.length > 0) return below[below.length - 1];
     }
 
     // Otherwise nearest floor
@@ -384,6 +393,10 @@ export class Controller69UA {
         else if (door.state === 'CLOSED' || door.state === 'CLOSING') door.requestOpen();
         return;
       }
+      // A-39: Suppress auto-close dwell in FIRE_PHASE_2 & INDEPENDENT modes (hold doors open until commanded)
+      if ((this.serviceMode === 'FIRE_PHASE_2' || this.serviceMode === 'INDEPENDENT') && door.state === 'OPEN') {
+        door.phaseTimer = 0;
+      }
       if (door.state === 'CLOSED' && doorsSafe) {
         this.arrivalLanternFloor = null;
         this.arrivalLanternDir = 0;
@@ -552,7 +565,7 @@ export class Controller69UA {
         const distToTerminal = Math.max(0, approachingBottom ? carY - terminalY : terminalY - carY);
         const maxEnvV = Math.min(this.ratedSpeed, Math.max(0.12, Math.sqrt(2 * brakeDecel * distToTerminal)));
         const maxEnvRatio = maxEnvV / this.ratedSpeed;
-        if (this.targetVoltageRatio > maxEnvRatio || this.relays.HS || absV > maxEnvV) {
+        if (this.targetVoltageRatio > maxEnvRatio || (this.relays.HS && distToTerminal <= safety.normalSlowdownDistM) || absV > maxEnvV) {
           this.targetVoltageRatio = Math.min(this.targetVoltageRatio, maxEnvRatio);
           this.relays.HS = false;
           this.terminalSlowdownClamped = true;

@@ -11,13 +11,13 @@
 | :--- | :--- | :--- | :--- |
 | **PR-Fix-1** | `src/sim/`, `src/specs/` — Core physics, safety interlocks, door state machine, reset hygiene | `A-01`..`A-12` | `[x]` DONE |
 | **PR-Fix-2** | `verticalSliceScene.js` (Raycast), `src/ui/`, `src/audio/`, `index.html` — 3D click recovery, HUD sync, Audio lifecycle | `A-13`..`A-19` | `[x]` DONE |
-| **PR-Fix-3** | `src/scene/machineRoom/`, `src/scene/hoistway/` (roping/CWT) — PBR maps, 2:1 rope alignment, 6850BJ, shadows, fascia | `A-20`..`A-25` | `[ ]` PENDING |
-| **PR-Fix-4** | `src/scene/carLanding/`, `hoistwayShaft.js` (sills), `guidedTour.js`, `gltfExporter.js` — Door gap/cam, Z-fighting, fixtures, camera | `A-26`..`A-33` | `[ ]` PENDING |
-| **PR-Fix-5** | `src/` minor polish, `tests/auditContracts.test.js`, `docs/` — Behavioral/contract tests & remaining LOW items | `A-34`..`A-45` | `[ ]` PENDING |
+| **PR-Fix-3** | `src/scene/machineRoom/`, `src/scene/hoistway/` (roping/CWT) — PBR maps, 2:1 rope alignment, 6850BJ, shadows, fascia | `A-20`..`A-25` | `[x]` DONE |
+| **PR-Fix-4** | `src/scene/carLanding/`, `hoistwayShaft.js` (sills), `guidedTour.js`, `gltfExporter.js` — Door gap/cam, Z-fighting, fixtures, camera | `A-26`..`A-33` | `[x]` DONE |
+| **PR-Fix-5** | `src/` minor polish, `tests/auditContracts.test.js`, `docs/` — Behavioral/contract tests & remaining LOW items | `A-34`..`A-45` | `[x]` DONE |
 
 ---
 
-## Itemized Remediation Ledger (`19 / 45` Completed)
+## Itemized Remediation Ledger (`45 / 45` Completed)
 
 ### PR-Fix-1: Sim, Safety, Door & SSOT (`A-01`..`A-12`)
 - [x] **A-01** `[CRITICAL]` Fix `door6970.js` `LOCKING`↔`CLOSING` infinite livelock when `allowOpen=false` (`UNLOCKING` → `LOCKING` directly).
@@ -61,15 +61,15 @@
 - [x] **A-33** `[LOW]` Wrap `gltfExporter.js` dynamic import and download in `try/catch` with localized error reporting.
 
 ### PR-Fix-5: Contract Tests, Remaining LOW Polish & Docs (`A-34`..`A-45`)
-- [ ] **A-34** `[HIGH]` Add `tests/auditContracts.test.js` enforcing HUD enum parity, raycast mesh collection, PBR map usage, and headless 3D builder smoke tests.
-- [ ] **A-35** `[LOW]` Update static rope tensions and zero `driveSheaveOmegaRadS` before early returns in `mechanics.js`.
-- [ ] **A-36** `[LOW]` Clamp `dt / tau` in `wardLeonard.js` thermal updates.
-- [ ] **A-37** `[LOW]` Clear `govOverspeedDir`/`fgcTripY`/`fgcStopDistanceM` in `SafetySystem.resetGovernorManual()` and `relays.OL` in `Controller69UA.resetFaults()`.
-- [ ] **A-38** `[LOW]` Refine 1LS/2LS `HS` drop condition and make 6850BJ `slowdownCamStep` step `4` reachable relative to `targetFloor`.
-- [ ] **A-39** `[LOW]` Improve `pickNextTarget()` hall-call direction preference, suppress auto-close dwell in `FIRE_PHASE_2`/`INDEPENDENT`, and expose `nudgingBuzzer` state.
-- [ ] **A-40** `[LOW]` Initialize CWT at `topFloorY + 1.2`, sync isolation pad compression to toe guard/door leaves, hoist shared oil material, and unify 60 Hz neon RGB constant.
-- [ ] **A-41** `[LOW]` Add `onended` disconnect cleanup to transient audio nodes and `Number.isFinite` guards in `spatialMixer.js`.
-- [ ] **A-42** `[LOW]` Deduplicate `.mini-btn.active` in `styles.css`, add `100dvh` fallback, and add CWT buffer test trigger button in `index.html`.
-- [ ] **A-43** `[LOW]` Add `FIRE_PHASE_2` and `setSuicideCircuitOpen(true)` assertions to `tests/prE1.test.js` and update stale "8 interactive" comments to 14.
-- [ ] **A-44** `[LOW]` Clean up unused internal exports in `spatialMixer.js` / `building.js` / `units.js`.
-- [ ] **A-45** `[LOW]` Sync `docs/FIDELITY_PLAN.md` (`StereoPannerNode`) and mark all `A-01`..`A-45` items complete.
+- [x] **A-34** `[HIGH]` Add `tests/auditContracts.test.js` enforcing HUD enum parity, raycast mesh collection, PBR map usage, and headless 3D builder smoke tests.
+- [x] **A-35** `[LOW]` Update static rope tensions and zero `driveSheaveOmegaRadS` before early returns in `mechanics.js`.
+- [x] **A-36** `[LOW]` Clamp `dt / tau` in `wardLeonard.js` thermal updates.
+- [x] **A-37** `[LOW]` Clear `govOverspeedDir`/`fgcTripY`/`fgcStopDistanceM` in `SafetySystem.resetGovernorManual()` and `relays.OL` in `Controller69UA.resetFaults()`.
+- [x] **A-38** `[LOW]` Refine 1LS/2LS `HS` drop condition and make 6850BJ `slowdownCamStep` step `4` reachable relative to `targetFloor`.
+- [x] **A-39** `[LOW]` Improve `pickNextTarget()` hall-call direction preference, suppress auto-close dwell in `FIRE_PHASE_2`/`INDEPENDENT`, and expose `nudgingBuzzer` state.
+- [x] **A-40** `[LOW]` Initialize CWT at `topFloorY + 1.2`, sync isolation pad compression to toe guard/door leaves, hoist shared oil material, and unify 60 Hz neon RGB constant.
+- [x] **A-41** `[LOW]` Add `onended` disconnect cleanup to transient audio nodes and `Number.isFinite` guards in `spatialMixer.js`.
+- [x] **A-42** `[LOW]` Deduplicate `.mini-btn.active` in `styles.css`, add `100dvh` fallback, and add CWT buffer test trigger button in `index.html`.
+- [x] **A-43** `[LOW]` Add `FIRE_PHASE_2` and `setSuicideCircuitOpen(true)` assertions to `tests/prE1.test.js` and update stale "8 interactive" comments to 14.
+- [x] **A-44** `[LOW]` Clean up unused internal exports in `spatialMixer.js` / `building.js` / `units.js`.
+- [x] **A-45** `[LOW]` Sync `docs/FIDELITY_PLAN.md` (`StereoPannerNode`) and mark all `A-01`..`A-45` items complete.
